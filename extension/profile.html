@@ -21,6 +21,12 @@
         <label id="remove-label" hidden><input type="checkbox" id="remove-resume"> Remove saved résumé</label>
       </fieldset>
       <div id="sections"></div>
+      <fieldset id="screening">
+        <legend>Screening answers</legend>
+        <p>Alfred fills employer questions with these answers. When it highlights a question it cannot answer, type your answer on the page and run Alfred again. It saves the answer here.</p>
+        <div id="answer-list" class="entry-list"></div>
+        <button id="add-answer" type="button" class="secondary">Add answer</button>
+      </fieldset>
       <div class="save"><button id="save" disabled>Save profile</button><p id="status" role="status" aria-live="polite"></p></div>
     </form>
   </main>

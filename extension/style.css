@@ -17,6 +17,8 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 20px;
 legend { padding: 0 6px; color: var(--accent); font-weight: 700; }
 .entry-list { margin-top: 14px; }
 .entry-list fieldset { margin-bottom: 12px; }
+.answer-row { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.answer-row .link { justify-self: start; }
 .skill-options { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
 .skill-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 16px; }
 .skill-controls label { flex: 1 1 200px; }

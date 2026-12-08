@@ -297,9 +297,49 @@ function refreshButtons() {
     || !/\.pdf$/i.test(upload.files[0]?.name ?? resume?.name ?? '');
 }
 
+const answerList = document.querySelector('#answer-list');
+const answerRows = new Map();
+function addAnswerRow({ question = '', answer = '' } = {}) {
+  const row = document.createElement('div');
+  row.className = 'grid answer-row';
+  const questionInput = document.createElement('input');
+  questionInput.maxLength = 300;
+  questionInput.value = question;
+  const answerInput = document.createElement('input');
+  answerInput.maxLength = 1000;
+  answerInput.value = answer;
+  const questionLabel = document.createElement('label');
+  questionLabel.append('Question', questionInput);
+  const answerLabel = document.createElement('label');
+  answerLabel.append('Answer', answerInput);
+  const removeRow = document.createElement('button');
+  removeRow.type = 'button';
+  removeRow.className = 'link full-width';
+  removeRow.textContent = 'Remove this answer';
+  removeRow.addEventListener('click', () => {
+    answerRows.delete(row);
+    row.remove();
+    document.querySelector('#add-answer').focus();
+  });
+  row.append(questionLabel, answerLabel, removeRow);
+  answerList.append(row);
+  answerRows.set(row, { questionInput, answerInput });
+  return questionInput;
+}
+document.querySelector('#add-answer').addEventListener('click', () => addAnswerRow().focus());
+// Answers Alfred learns while this page is open appear here, so saving the profile keeps them.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.answers) return;
+  const known = new Set([...answerRows.values()].map(({ questionInput }) => questionInput.value.trim().toLowerCase()));
+  for (const entry of changes.answers.newValue ?? []) {
+    if (!known.has(entry.question.trim().toLowerCase())) addAnswerRow(entry);
+  }
+});
+
 refreshButtons();
 try {
-  const { applicant } = await chrome.storage.local.get('applicant');
+  const { applicant, answers } = await chrome.storage.local.get(['applicant', 'answers']);
+  for (const entry of answers ?? []) addAnswerRow(entry);
   resume = applicant?.resume;
   for (const [key, input] of fields) input.value = applicant?.details?.[key] ?? '';
   const github = fields.get('github');
@@ -472,7 +512,13 @@ form.addEventListener('submit', async (event) => {
       };
       nextResume = { name: file.name, type: types[extension], base64: data.split(',')[1] };
     }
-    await chrome.storage.local.set({ applicant: { details, workHistory, educationHistory, customSkills, resume: nextResume ?? null } });
+    const answers = [...answerRows.values()]
+      .map(({ questionInput, answerInput }) => ({ question: questionInput.value.trim(), answer: answerInput.value.trim() }))
+      .filter(({ question, answer }) => question && answer);
+    await chrome.storage.local.set({
+      applicant: { details, workHistory, educationHistory, customSkills, resume: nextResume ?? null },
+      answers,
+    });
     resume = nextResume;
     upload.value = '';
     showResume();

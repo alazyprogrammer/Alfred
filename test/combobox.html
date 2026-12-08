@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · Greenhouse-style dropdowns</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 640px; }
+    .select__container, .field { margin: 14px 0; }
+    label { display: block; font-weight: 600; }
+    .select__control { display: flex; border: 1px solid #999; border-radius: 4px; padding: 4px 8px; position: relative; }
+    .select__value-container { flex: 1; display: flex; gap: 4px; }
+    .select__input { border: 0; outline: 0; flex: 1; font: inherit; }
+    .select__placeholder { color: #888; }
+    .select__menu { border: 1px solid #999; background: white; margin-top: 2px; }
+    .select__option { padding: 4px 8px; cursor: pointer; }
+    .requiredInput { opacity: 0; height: 0; width: 100%; position: absolute; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <h1>GitLab-style form</h1>
+  <p>Copies the structure of the Greenhouse form at job-boards.greenhouse.io: React-select dropdowns, an async city
+    search, and hidden "required" helper inputs. Nothing is sent anywhere.</p>
+  <form id="application" onsubmit="event.preventDefault()">
+    <div class="field"><label for="first_name">First Name*</label><input id="first_name" aria-required="true"></div>
+    <div class="field"><label for="last_name">Last Name*</label><input id="last_name" aria-required="true"></div>
+    <div class="field"><label for="email">Email*</label><input id="email" type="text" aria-required="true"></div>
+    <div id="location-slot"></div>
+    <div class="field"><label for="question_linkedin">LinkedIn Profile</label><input id="question_linkedin" aria-required="false"></div>
+    <div id="sponsor-slot"></div>
+    <div id="years-slot"></div>
+    <div class="field"><label for="question_auth">Describe one auth system you built*</label><textarea id="question_auth" aria-required="true"></textarea></div>
+    <button type="submit">Submit application</button>
+  </form>
+
+  <script>
+    // A small imitation of React-select's DOM and behaviour.
+    function makeSelect(slot, id, label, loadOptions, delay = 0) {
+      const container = document.createElement('div');
+      container.className = 'select__container';
+      container.innerHTML = `
+        <label class="select__label" id="${id}-label" for="${id}">${label}<span aria-hidden="true">*</span></label>
+        <div class="select-shell">
+          <div>
+            <div class="select__control">
+              <div class="select__value-container">
+                <div class="select__placeholder">Select...</div>
+                <div class="select__input-container">
+                  <input class="select__input" id="${id}" role="combobox" aria-expanded="false" aria-haspopup="true"
+                    aria-labelledby="${id}-label" aria-required="true" tabindex="0" type="text" autocomplete="off">
+                </div>
+              </div>
+            </div>
+          </div>
+          <input class="requiredInput" aria-hidden="true" tabindex="-1" required>
+        </div>`;
+      slot.replaceWith(container);
+      const input = container.querySelector('input[role=combobox]');
+      const control = container.querySelector('.select__control');
+      const values = container.querySelector('.select__value-container');
+      let menu;
+      const close = () => { menu?.remove(); menu = null; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-controls'); };
+      async function open() {
+        const query = input.value.toLowerCase();
+        let options = loadOptions(query);
+        if (delay) {
+          render([{ label: 'Loading...', loading: true }]);
+          await new Promise((r) => setTimeout(r, delay));
+          if (input.value.toLowerCase() !== query) return;
+        }
+        render(options.filter((o) => o.toLowerCase().includes(query)).map((o) => ({ label: o })));
+      }
+      function render(options) {
+        if (!menu) {
+          menu = document.createElement('div');
+          menu.className = 'select__menu';
+          menu.id = `react-select-${id}-listbox`;
+          menu.setAttribute('role', 'listbox');
+          control.after(menu);
+        }
+        input.setAttribute('aria-expanded', 'true');
+        input.setAttribute('aria-controls', menu.id);
+        menu.innerHTML = '';
+        for (const option of options) {
+          const el = document.createElement('div');
+          el.className = 'select__option';
+          el.setAttribute('role', 'option');
+          el.textContent = option.label;
+          if (!option.loading) el.addEventListener('click', () => choose(option.label));
+          menu.append(el);
+        }
+      }
+      function choose(label) {
+        values.querySelector('.select__placeholder')?.remove();
+        values.querySelector('.select__single-value')?.remove();
+        const chosen = document.createElement('div');
+        chosen.className = 'select__single-value';
+        chosen.textContent = label;
+        values.prepend(chosen);
+        input.value = '';
+        container.querySelector('.requiredInput')?.remove();
+        close();
+      }
+      // Like Greenhouse: typing updates the text, but the menu only opens on keyup or mouseup.
+      input.addEventListener('keyup', (e) => { if (e.key !== 'Escape') open(); });
+      input.addEventListener('mouseup', open);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    }
+    makeSelect(document.querySelector('#location-slot'), 'candidate-location', 'Location (City)',
+      (q) => q ? ['Bengaluru, Karnataka, India', 'Bengaluru Rural, Karnataka, India', 'Bengbu, Anhui, China'] : [], 500);
+    makeSelect(document.querySelector('#sponsor-slot'), 'question_sponsor',
+      'Will you now or in the future require sponsorship for a visa to remain in your current location?',
+      () => ['Yes', 'No']);
+    makeSelect(document.querySelector('#years-slot'), 'question_years',
+      'How many years of professional backend software engineering experience do you have?',
+      () => ['0-2 years', '3-5 years', '6-8 years', '9+ years']);
+  </script>
+  <script type="module">
+    window.loadAlfred = () => import('/extension/application.js?v=' + Date.now());
+  </script>
+</body>
+</html>

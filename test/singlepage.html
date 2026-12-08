@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · single-page application</title>
+  <style>body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; } label { display: block; margin: 10px 0; }</style>
+</head>
+<body>
+  <h1>Globex — Backend Engineer</h1>
+  <p>Single-page form like Greenhouse or Lever. Submitting only shows a message.</p>
+  <form id="application" onsubmit="event.preventDefault(); document.querySelector('#out').textContent = 'Submitted (test only).'">
+    <label>Full name <input name="name" required></label>
+    <label>Email <input name="email" type="email" required></label>
+    <label>Phone <input name="phone" type="tel"></label>
+    <label>Notice period <select name="notice"><option value="">Select</option><option>30 days</option><option>60 days</option></select></label>
+    <label>Are you legally authorized to work in India? <select name="auth" required><option value="">Select</option><option>Yes</option><option>No</option></select></label>
+    <button type="submit">Submit application</button>
+  </form>
+  <p id="out" role="status"></p>
+  <script type="module">
+    import { runApplication } from '../extension/application.js';
+    window.runTest = (submit, answers = []) => runApplication(
+      { details: { firstName: 'Test', lastName: 'User', email: 'test@example.com', phone: '+15555550123', noticePeriod: '60 days' } },
+      submit, location.href, { answers });
+  </script>
+</body>
+</html>

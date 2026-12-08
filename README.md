@@ -2,6 +2,20 @@
 
 Alfred saves your résumé, contact and address details, recent work, and job preferences. Open an employer’s application form, then click Alfred in the Chrome toolbar. **Fill application** enters saved values in recognized empty fields. **Fill and submit** also clicks the employer’s submit button when Alfred recognizes a single compatible form and its required fields pass validation.
 
+## Multi-step applications and screening answers
+
+Starting in 0.4.0, **Fill application** works through multi-step applications such as LinkedIn Easy Apply. On each step Alfred fills what it knows, chooses **Next**, **Continue** or **Review**, and runs again on the new step. It stops when:
+
+- a required question has no saved answer. Alfred highlights the questions it could not answer. Answer them on the page and run Alfred again: it saves your answers and continues.
+- it reaches the final step. Review the application and submit it yourself. Alfred never submits a multi-step application.
+- a step does not move on, for example because the site shows a validation error.
+
+Alfred also answers employer questions such as "Will you require visa sponsorship?" or "How many years of experience do you have with Java?" from **Screening answers** in your profile. It matches questions with slightly different wording, and leaves a question for you when it is not confident. You can review, edit and remove saved answers in the profile editor.
+
+## Test pages
+
+`test/multistep.html`, `test/singlepage.html` and `test/combobox.html` (Greenhouse-style dropdowns) are local practice forms. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/`. They import `extension/application.js` directly and do not send data anywhere.
+
 ## Install locally
 
 1. Open `chrome://extensions` in Google Chrome.

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · multi-step application</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; }
+    dialog { width: 520px; }
+    label, fieldset { display: block; margin: 10px 0; }
+    #harness { position: fixed; right: 16px; top: 16px; width: 320px; padding: 12px; border: 1px solid #ccc; background: #fafafa; }
+    .error { color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <h1>Acme Corp — Software Engineer</h1>
+  <p>Test page that imitates a multi-step "Easy Apply" dialog. Nothing is sent anywhere.</p>
+
+  <dialog id="apply" aria-labelledby="apply-title">
+    <h2 id="apply-title">Apply to Acme Corp</h2>
+    <div id="step"></div>
+    <p id="error" class="error" role="alert"></p>
+    <div id="actions"></div>
+  </dialog>
+
+  <section id="harness" aria-label="Test harness">
+    <strong>Harness</strong>
+    <button id="run" type="button">Run Alfred</button>
+    <button id="reset" type="button">Reset saved answers</button>
+    <p id="status"></p>
+    <pre id="answers"></pre>
+  </section>
+
+  <script type="module">
+    import { runApplication } from '../extension/application.js';
+
+    const steps = [
+      `<label for="email">Email address</label><input id="email" type="email" required>
+       <label for="first">First name</label><input id="first" required>
+       <label for="last">Last name</label><input id="last" required>
+       <label for="phone">Mobile phone number</label><input id="phone" type="tel" required>`,
+      `<fieldset><legend>Will you now or in the future require visa sponsorship?</legend>
+         <input type="radio" name="sponsor" id="sp-yes" value="yes" required><label for="sp-yes">Yes</label>
+         <input type="radio" name="sponsor" id="sp-no" value="no"><label for="sp-no">No</label>
+       </fieldset>
+       <label for="java">How many years of work experience do you have with Java?</label>
+       <input id="java" type="number" required>
+       <label for="why">Why do you want to join Acme? (optional)</label><textarea id="why"></textarea>`,
+      `<p>Review your application.</p>`,
+    ];
+    // ?variant=1 rewords the questions to test loose matching of saved answers.
+    if (new URLSearchParams(location.search).has('variant')) {
+      steps[1] = `<fieldset><legend>Will you now or in the future require visa sponsorship?</legend>
+         <input type="radio" name="sponsor" id="sp-yes" value="yes" required><label for="sp-yes">Yes</label>
+         <input type="radio" name="sponsor" id="sp-no" value="no"><label for="sp-no">No</label>
+       </fieldset>
+       <label for="java">How many years of experience do you have with Java?</label>
+       <input id="java" type="number" required>
+       <label for="python">How many years of experience do you have with Python?</label>
+       <input id="python" type="number" required>`;
+    }
+    let index = 0;
+    const dialog = document.querySelector('#apply');
+    function render() {
+      document.querySelector('#step').innerHTML = steps[index];
+      document.querySelector('#error').textContent = '';
+      const actions = document.querySelector('#actions');
+      actions.innerHTML = index < steps.length - 1
+        ? '<button type="button" id="next">Next</button>'
+        : '<button type="button" id="submit">Submit application</button>';
+      actions.querySelector('#next')?.addEventListener('click', () => {
+        const invalid = [...document.querySelectorAll('#step [required]')].find((field) => field.type === 'radio'
+          ? !document.querySelector(`input[name="${field.name}"]:checked`) : !field.value);
+        if (invalid) { document.querySelector('#error').textContent = 'Please answer all required questions.'; return; }
+        // Real sites render the next step asynchronously.
+        setTimeout(() => { index++; render(); }, 400);
+      });
+      actions.querySelector('#submit')?.addEventListener('click', () => {
+        document.querySelector('#error').textContent = 'Submitted (test only).';
+      });
+    }
+    render();
+    dialog.showModal();
+
+    // Imitates popup.js: run step by step and keep learned answers.
+    const status = document.querySelector('#status');
+    const show = () => document.querySelector('#answers').textContent =
+      JSON.stringify(JSON.parse(localStorage.alfredAnswers ?? '[]'), null, 1);
+    show();
+    const applicant = { details: { firstName: 'Test', lastName: 'User', email: 'test@example.com', phone: '+15555550123' } };
+    async function run() {
+      let answers = JSON.parse(localStorage.alfredAnswers ?? '[]');
+      const log = [];
+      for (let step = 1; step <= 15; step++) {
+        const result = await runApplication(applicant, false, location.href, { answers, continuing: step > 1 });
+        for (const entry of result.learned) {
+          answers = answers.filter(({ question }) => question !== entry.question).concat(entry);
+        }
+        localStorage.alfredAnswers = JSON.stringify(answers);
+        log.push(step + ': [' + result.state + '] ' + result.message);
+        if (result.state !== 'advanced') break;
+      }
+      status.textContent = log.join('\n');
+      window.lastLog = log;
+      show();
+    }
+    document.querySelector('#run').addEventListener('click', run);
+    document.querySelector('#reset').addEventListener('click', () => { delete localStorage.alfredAnswers; show(); });
+  </script>
+</body>
+</html>
