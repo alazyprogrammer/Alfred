@@ -1,4 +1,25 @@
+# OS and editor files
 .DS_Store
+.vscode/
+.idea/
+
+# Local tool and assistant settings
+.claude/
+CLAUDE.md
+
+# Personal documents (résumés, exports)
 *.docx
 *.pdf
-.claude/
+*.zip
+
+# Extension packaging and signing keys
+*.crx
+*.pem
+
+# Secrets and logs
+.env
+.env.*
+*.log
+
+# Old local preview page
+/preview/
