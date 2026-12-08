@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: #202c27;
+  background: #f4f5ef;
+  --accent: #14563e;
+  --line: #ccd7ce;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 760px; margin: auto; padding: 40px 24px; }
+header { margin-bottom: 25px; }
+h1 { font: bold clamp(2rem, 6vw, 3.5rem)/1.05 Georgia, serif; margin: 0; letter-spacing: -.035em; }
+h1 span { color: #218655; }
+p { margin: 8px 0; overflow-wrap: anywhere; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 20px; padding: 14px 18px 18px; background: #fff; min-width: 0; }
+legend { padding: 0 6px; color: var(--accent); font-weight: 700; }
+.entry-list { margin-top: 14px; }
+.entry-list fieldset { margin-bottom: 12px; }
+.skill-options { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+.skill-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 16px; }
+.skill-controls label { flex: 1 1 200px; }
+.work-arrangement { margin: 16px 0 0; }
+.work-arrangement label { display: inline-block; margin-right: 14px; }
+.work-arrangement.missing { border-color: #9a661c; background: #fff9ec; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.grid .full-width { grid-column: 1 / -1; }
+label { font-weight: 600; display: block; }
+label[hidden] { display: none; }
+input:not([type=checkbox]), textarea, select { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
+select { background: white; color: inherit; }
+textarea { resize: vertical; }
+input.missing:not([type=checkbox]), select.missing { border-color: #9a661c; background: #fff9ec; }
+button { background: var(--accent); color: white; border: 1px solid var(--accent); border-radius: 8px; padding: 9px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #158456; outline-offset: 3px; }
+.secondary { color: var(--accent); background: #fff; }
+.link { background: transparent; border: 0; color: var(--accent); padding-left: 0; text-decoration: underline; }
+.save { display: flex; gap: 12px; align-items: center; }
+.popup { width: 320px; }
+.popup main { padding: 22px; }
+.popup header { margin-bottom: 16px; }
+.popup .actions { display: grid; gap: 8px; }
+.popup #status { min-height: 1.5em; }
+@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }

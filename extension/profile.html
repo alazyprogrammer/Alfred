@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Applicant profile · Alfred</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="profile.js"></script>
+</head>
+<body>
+  <main>
+    <header><h1>Applicant profile<span>.</span></h1><p>Your profile and résumé are stored in this Chrome profile.</p></header>
+    <form id="profile-form">
+      <fieldset>
+        <legend>Résumé</legend>
+        <label>PDF, DOC or DOCX, up to 5 MB<input id="resume" type="file" accept=".pdf,.doc,.docx"></label>
+        <p id="resume-name"></p>
+        <p>PDF import replaces work or education in the editor when it finds entries for that section. Review the changes before saving.</p>
+        <button id="import-resume" type="button" class="secondary" disabled>Read PDF résumé</button>
+        <p id="import-status" role="status" aria-live="polite"></p>
+        <label id="remove-label" hidden><input type="checkbox" id="remove-resume"> Remove saved résumé</label>
+      </fieldset>
+      <div id="sections"></div>
+      <div class="save"><button id="save" disabled>Save profile</button><p id="status" role="status" aria-live="polite"></p></div>
+    </form>
+  </main>
+</body>
+</html>

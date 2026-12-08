@@ -1,0 +1,41 @@
+# Alfred for Chrome
+
+Alfred saves your résumé, contact and address details, recent work, and job preferences. Open an employer’s application form, then click Alfred in the Chrome toolbar. **Fill application** enters saved values in recognized empty fields. **Fill and submit** also clicks the employer’s submit button when Alfred recognizes a single compatible form and its required fields pass validation.
+
+## Install locally
+
+1. Open `chrome://extensions` in Google Chrome.
+2. Turn on **Developer mode** and click **Load unpacked**.
+3. Select the `extension` folder in this project.
+4. Open Alfred and choose **Edit applicant profile**. Add your details and résumé, then click **Save profile**.
+
+## Compatibility and storage
+
+Alfred works on conventional, single-page HTML application forms in the active tab. Review any questions Alfred leaves empty. Multi-step workflows, embedded forms, custom widgets, required attestations, and CAPTCHAs may need your input. The employer’s page confirms whether an application was accepted. Job discovery and background applications are outside this version’s workflow.
+
+The profile and résumé stay in Chrome’s local extension storage. Alfred only accesses the current site when invoked from the toolbar. Filling a form puts your saved details on that site, where its scripts can read them. Removing the extension deletes its local storage.
+
+## Import a PDF résumé
+
+Select a PDF in the profile editor to extract suggestions automatically, or click **Read PDF résumé** for a previously saved file. Alfred fills empty fields, preserves your existing entries, and highlights gaps. Review the suggestions, enter any missing information that applies, then click **Save profile**.
+
+PDF parsing runs on your device using the bundled Mozilla PDF.js 6.5.438 library (Apache-2.0). Text-based PDFs work best. Scanned PDFs need OCR before import, and DOC and DOCX files can still be saved as attachments.
+
+## LinkedIn Easy Apply investigation
+
+On 2026-12-07, tested the first Contact info step for [project44 — Software Engineer 2](https://www.linkedin.com/jobs/view/4424839439/) in desktop Chrome. The application was at 25% and showed required phone country code, mobile number, and email controls. The available progression button was **Next**. The investigation ended on that step before entering any answers or submitting an application.
+
+XPath results from the Chrome DevTools Elements search:
+
+| XPath | Matches |
+| --- | ---: |
+| `//dialog[@open]` | 1 |
+| `//button[normalize-space(.)='Next' or @aria-label='Next']` | 2 |
+| `//dialog[@open]//button[normalize-space(.)='Next' or @aria-label='Next']` | 1 |
+| `//dialog[@open]//input[@type='tel']` | 1 |
+| `//input[@type='tel']/ancestor::form[1]` | 0 |
+| `//dialog[@open]//button[normalize-space(.)='Submit application']` | 0 |
+
+At the time of the investigation, Alfred looked for a native form or a container around a final application button. Those signals were missing on this step.
+
+Starting in 0.3.14, Alfred scopes autofill to the active application dialog and matches fields by label and type. If a country code selector provides a match for the saved international phone number, Alfred can fill the dialing code and local number separately. Review the filled fields, use the site's **Next** or **Review** button, then run **Fill application** again on the new step. Submit from the employer's final review screen. A disposable Chrome test verified this flow across contact, résumé, and final review steps. Later steps on the live project44 listing still need verification.

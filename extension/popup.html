@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alfred</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body class="popup">
+  <main>
+    <header><h1>Alfred<span>.</span></h1><p id="site">Open a job application to get started.</p></header>
+    <div class="actions">
+      <button id="fill" disabled>Fill application</button>
+      <button id="apply" class="secondary" disabled>Fill and submit</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button id="profile" class="link">Edit applicant profile</button>
+  </main>
+</body>
+</html>

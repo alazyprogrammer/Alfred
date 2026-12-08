@@ -1,0 +1,10 @@
+main { max-width: 1040px; padding-top: 24px; }
+header { margin-bottom: 16px; }
+nav { display: flex; gap: 8px; flex-wrap: wrap; }
+iframe { display: block; border: 1px solid var(--line); border-radius: 12px; width: 100%; }
+iframe[hidden], #application[hidden] { display: none; }
+#profile { height: 75vh; }
+#application { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: start; gap: 12px; }
+#practice { height: 540px; background: white; }
+#popup { height: 330px; }
+@media (max-width: 700px) { #application { grid-template-columns: 1fr; } }

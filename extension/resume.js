@@ -1,0 +1,249 @@
+export async function readResume(data) {
+  const { getDocument, GlobalWorkerOptions } = await import('./vendor/pdfjs/build/pdf.min.mjs');
+  GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/build/pdf.worker.min.mjs', import.meta.url).href;
+  const task = getDocument({ data, isEvalSupported: false, useWasm: false, disableFontFace: true });
+  const lines = [];
+  const links = [];
+  try {
+    const pdf = await task.promise;
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number);
+      const { items } = await page.getTextContent();
+      const pageLines = [];
+      let line = '';
+      let baseline;
+      let left;
+      let end;
+      function finishLine() {
+        if (line.trim()) pageLines.push({ line, baseline, left });
+        line = '';
+      }
+      for (const item of items) {
+        if (!item.str) {
+          if (item.hasEOL) finishLine();
+          continue;
+        }
+        const [, , , , x, y] = item.transform;
+        if (line && (Math.abs(y - baseline) > 3 || x - end > 48 || x < left - 3)) finishLine();
+        if (!line) {
+          baseline = y;
+          left = x;
+        }
+        if (line && x - end > 1.5 && !line.endsWith(' ')) line += ' ';
+        line += item.str;
+        if (item.hasEOL) finishLine();
+        end = x + item.width;
+      }
+      finishLine();
+      pageLines.sort((a, b) => Math.round(b.baseline) - Math.round(a.baseline) || a.left - b.left);
+      lines.push(...pageLines.map(({ line }) => line));
+      for (const annotation of await page.getAnnotations()) {
+        if (annotation.url) links.push(annotation.url);
+      }
+      page.cleanup();
+    }
+    return { lines, links };
+  } finally {
+    await task.destroy();
+  }
+}
+
+export function isGitHubProfile(value) {
+  try {
+    const url = new URL(value);
+    return /^(?:www\.)?github\.com$/i.test(url.hostname)
+      && /^\/[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/?$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function suggestProfile({ lines, links = [] }, work = suggestWorkHistory(lines)) {
+  lines = lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const header = lines.slice(0, 14);
+  const contact = header.join('\n');
+  const details = {};
+  const set = (key, value) => {
+    if (value && value.length <= 500 && !details[key]) details[key] = value.trim();
+  };
+  const labels = {
+    firstName: /^(?:first|given) name$/i,
+    lastName: /^(?:last|family) name$|^surname$/i,
+    address1: /^(?:street |mailing )?address$/i,
+    address2: /^(?:apt|apartment|suite|apartment or suite)$/i,
+    addressLine1: /^address (?:line )?1$/i,
+    addressLine2: /^address (?:line )?2$/i,
+    city: /^city$/i,
+    region: /^(?:state|region|province)$/i,
+    postalCode: /^(?:zip(?: code)?|post(?:al)? code|postcode|pin(?: code)?)$/i,
+    country: /^country$/i,
+    employer: /^(?:current|most recent) (?:employer|company)$/i,
+    title: /^(?:current|most recent) (?:job )?title$/i,
+    desiredLocation: /^(?:desired|preferred) (?:work )?location$/i,
+    workMode: /^(?:preferred )?work arrangement$/i,
+    employment: /^(?:preferred )?employment type$/i,
+    salary: /^(?:expected salary|salary expectations?)$/i,
+  };
+  for (const line of lines) {
+    const match = line.match(/^([^:]{2,38}):\s*(.+)$/);
+    if (!match) continue;
+    const entry = Object.entries(labels).find(([, pattern]) => pattern.test(match[1].trim()));
+    if (entry) set(entry[0], match[2]);
+  }
+
+  const fullName = header.slice(0, 4).map((line) => line.replace(/^(?:(?:full )?name:\s*)/i, ''))
+    .find((line) => /^(?:[\p{L}\p{M}][\p{L}\p{M}.'’-]* ){1,3}[\p{L}\p{M}][\p{L}\p{M}.'’-]*$/u.test(line)
+      && !/\b(resume|résumé|curriculum|vitae|profile|engineer|developer|designer|manager|analyst|consultant|specialist|experience|contact)\b/i.test(line));
+  if (fullName) {
+    const words = fullName.split(' ');
+    const lastName = words.pop();
+    const titleCase = (word) => word === word.toUpperCase()
+      ? word.replace(/\p{L}[\p{L}\p{M}]*/gu, (part) => part[0] + part.slice(1).toLowerCase()) : word;
+    set('firstName', words.map(titleCase).join(' '));
+    set('lastName', titleCase(lastName));
+  }
+
+  const emailPattern = /[\w.!#$%&'*+/=?^{}|~-]+@[\w-]+(?:\.[\w-]+)+/;
+  set('email', contact.match(emailPattern)?.[0] ?? links.find((url) => url.startsWith('mailto:'))?.match(emailPattern)?.[0]);
+  for (const candidate of contact.matchAll(/(?<![\w])(?:\+?\d{1,3}[ .-]?)?(?:\(\d{2,5}\)|\d{2,5})[ .-]?\d{2,5}[ .-]?\d{3,5}(?![\w])/g)) {
+    const phone = candidate[0];
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length >= 10 && digits.length <= 15 && !/^\d{4}[- ]\d{4}/.test(phone)) {
+      set('phone', phone);
+      break;
+    }
+  }
+
+  const visibleUrls = [...lines.join('\n').matchAll(/(?:https?:\/\/|www\.|(?:[\w-]+\.)?linkedin\.com\/in\/|github\.com\/|leetcode\.com\/)[^\s|<>,]+/gi)]
+    .map(([url]) => url);
+  for (const raw of [...visibleUrls, ...links]) {
+    if (!/^(?:https?:\/\/|www\.|(?:[\w-]+\.)?linkedin\.com\/|github\.com\/|leetcode\.com\/)/i.test(raw)) continue;
+    try {
+      const clean = raw.replace(/[.;:)\]]+$/, '');
+      const url = new URL(/^https?:\/\//i.test(clean) ? clean : 'https://' + clean);
+      if (/(^|\.)linkedin\.com$/i.test(url.hostname) && url.pathname.startsWith('/in/')) {
+        set('linkedin', url.href);
+      } else if (/^(?:www\.)?leetcode\.com$/i.test(url.hostname) && /^\/u\/[\w-]+\/?$/.test(url.pathname)) {
+        set('leetcode', url.href);
+      } else if (isGitHubProfile(url.href)) {
+        set('github', url.href);
+      } else if (header.some((line) => /^(?:portfolio|personal (?:site|website)|website)\b/i.test(line)
+        && line.includes(raw))) {
+        set('portfolio', url.href);
+      }
+    } catch {
+      // Ignore text that resembles a URL but cannot be parsed.
+    }
+  }
+
+  const experience = lines.join('\n').match(/\b(\d{1,2}(?:\.\d+)?)(\+)?\s+years?\s+(?:of\s+)?(?:[\w-]+\s+){0,2}experience\b/i);
+  if (experience) set('experience', experience[1] + (experience[2] ?? ''));
+
+  const latest = work.find((entry) => entry.current) ?? work[0];
+  set('title', latest?.title);
+  set('employer', latest?.employer);
+  return details;
+}
+
+const date = "(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[ .’'-]*)?(?:\\d{4}|[’']?\\d{2})";
+const range = new RegExp('(?:^|\\s)(' + date + ')\\s*(?:[-–—]|to)\\s*('
+  + date + '|present|current|now)\\s*$', 'i');
+const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function toMonth(value) {
+  const month = months.indexOf(value.slice(0, 3).toLowerCase()) + 1;
+  const year = value.match(/\d+$/)?.[0];
+  if (!month || !year) return '';
+  const fullYear = year.length === 4 ? year : (Number(year) >= 70 ? '19' : '20') + year;
+  return fullYear + '-' + String(month).padStart(2, '0');
+}
+
+export function suggestWorkHistory(rawLines) {
+  const lines = rawLines.map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const heading = /^(?:(?:professional|work|employment|relevant) (?:experience|history)|experience|employment):?$/i;
+  const nextSection = /^(?:(?:technical |core )?skills|education|certifications|projects|personal projects|publications|awards|references|volunteering|languages):?$/i;
+  const section = lines.findIndex((line) => heading.test(line));
+  if (section < 0) return [];
+  const end = lines.findIndex((line, index) => index > section && nextSection.test(line));
+  const work = lines.slice(section + 1, end < 0 ? undefined : end);
+
+  const roles = [];
+  const isHeaderLine = (line) => line && line.length <= 100 && !/^[•▪◦●*–-]|[.!?]$/.test(line);
+  for (const [index, line] of work.entries()) {
+    const dates = line.match(range);
+    if (!dates) continue;
+    let start = index;
+    const inline = line.slice(0, dates.index).replace(/[\s|–—-]+$/, '');
+    const titleLine = inline || work[--start];
+    if (!isHeaderLine(titleLine)) continue;
+    const combined = titleLine.match(/^(.+?)\s+(?:at|@)\s+(.+)$/i);
+    let title = combined?.[1] ?? titleLine;
+    let employer = combined?.[2];
+    if (!employer) {
+      const location = /^[\p{L}\p{M} .'-]+,\s*[\p{L}\p{M} .'-]+$/u;
+      if (location.test(work[start - 1] ?? '')) start--;
+      employer = work[--start];
+      if (!isHeaderLine(employer) || !/\b(engineer|developer|manager|analyst|designer|lead|intern|consultant|specialist|director|officer|scientist|associate|architect|coordinator|technician|assistant|recruiter|accountant|researcher)\b/i.test(title)) continue;
+    }
+    if (start <= (roles.at(-1)?.dateIndex ?? -1)) continue;
+    roles.push({ start, dateIndex: index, title, employer, startMonth: toMonth(dates[1]),
+      endMonth: toMonth(dates[2]), current: /^(present|current|now)$/i.test(dates[2]) });
+  }
+
+  return roles.map(({ start, dateIndex, ...entry }, index) => ({
+    ...entry,
+    description: work.slice(dateIndex + 1, roles[index + 1]?.start).join('\n')
+      .replace(/\n(?![•▪◦●*–-])/g, (newline, offset, text) =>
+        /[.!?:]$/.test(text.slice(0, offset)) ? newline : ' '),
+  }));
+}
+
+
+export function suggestEducation(rawLines) {
+  const lines = resumeSection(rawLines, /^(?:education|academic background|academic qualifications):?$/i);
+  const entries = [];
+  const degreePattern = /^(?:doctor(?:ate)?|ph\.?\s?d\.?|master(?:['’]s)?|bachelor(?:['’]s)?|associate(?:['’]s)?|diploma|(?:b|m)\.?\s?(?:tech|sc|eng|com|ba|ca|s|a|e)\.?|mba)\b/i;
+  const schoolPattern = /\b(?:university|college|institute|institution|school|academy|polytechnic)\b/i;
+  const locationPattern = /^([\p{L}\p{M} .'-]+),\s*([\p{L}\p{M} .'-]+)$/u;
+  for (const [index, line] of lines.entries()) {
+    if (!degreePattern.test(line)) continue;
+    const inlineDates = line.match(range);
+    const nextLine = lines[index + 1] ?? '';
+    const dates = inlineDates ?? nextLine.match(range);
+    const degreeText = (inlineDates ? line.slice(0, inlineDates.index) : line)
+      .replace(/\s*[|–—-]\s*(?:cgpa|gpa|grade|percentage)\b.*$/i, '').replace(/[\s|–—-]+$/, '');
+    const [degree, area] = degreeText.split(/\s+(?:in|majoring in)\s+/i, 2);
+    const before = lines[index - 1] ?? '';
+    const after = lines[index + 2] ?? '';
+    const location = before.match(locationPattern) ?? (dates ? after.match(locationPattern) : null);
+    const precedingSchool = before.match(locationPattern) ? lines[index - 2] : before;
+    const school = [precedingSchool, dates ? after : nextLine].find((candidate) =>
+      candidate && schoolPattern.test(candidate) && !degreePattern.test(candidate));
+    const precision = (value) => value ? toMonth(value) || value.match(/^\d{4}$/)?.[0] || '' : '';
+    entries.push({
+      educationDegree: degree,
+      educationSchool: school ?? '',
+      educationStartDate: precision(dates?.[1]),
+      educationEndDate: precision(dates?.[2]),
+      educationCity: location?.[1] ?? '',
+      educationCountry: location?.[2] ?? '',
+      educationArea: area ?? '',
+    });
+  }
+  return entries;
+}
+
+function resumeSection(rawLines, heading) {
+  const lines = rawLines.map((line) => line.trim()).filter(Boolean);
+  const start = lines.findIndex((line) => heading.test(line));
+  if (start < 0) return [];
+  const nextSection = /^(?:education|academic background|academic qualifications|(?:technical |core |professional )?skills|(?:professional|work|employment|relevant) (?:experience|history)|experience|employment|certifications|(?:personal )?projects|publications|awards|references|volunteering|languages|interests):?$/i;
+  const end = lines.findIndex((line, index) => index > start && nextSection.test(line));
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
+export function suggestSkills(rawLines) {
+  const lines = resumeSection(rawLines, /^(?:technical |core |professional )?skills:?$/i);
+  return lines.flatMap((line) => line.replace(/^[^:]{1,32}:\s*/, '').split(/[,;|•▪◦●]/))
+    .map((skill) => skill.replace(/^[*-]\s+/, '').trim())
+    .filter((skill) => /^[\p{L}\p{N}]/u.test(skill) && skill.length <= 45 && skill.split(/\s+/).length <= 6);
+}
