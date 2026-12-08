@@ -28,21 +28,29 @@ export function readBackup(text) {
   if (applicant !== undefined && !(isObject(applicant) && isObject(applicant.details ?? {}))) {
     throw new Error('The backup has an unreadable profile.');
   }
-  if (answers !== undefined && !(Array.isArray(answers) && answers.every((entry) => isObject(entry)
-    && typeof entry.question === 'string' && typeof entry.answer === 'string'))) {
+  if (
+    answers !== undefined &&
+    !(
+      Array.isArray(answers) &&
+      answers.every(
+        (entry) => isObject(entry) && typeof entry.question === 'string' && typeof entry.answer === 'string',
+      )
+    )
+  ) {
     throw new Error('The backup has unreadable screening answers.');
   }
   if (jobSearch !== undefined && !isObject(jobSearch)) throw new Error('The backup has an unreadable job search.');
   if (applications !== undefined && !(Array.isArray(applications) && applications.every(isObject))) {
     throw new Error('The backup has an unreadable applications list.');
   }
-  const data = Object.fromEntries(backupKeys.filter((key) => backup.data[key] !== undefined)
-    .map((key) => [key, backup.data[key]]));
+  const data = Object.fromEntries(
+    backupKeys.filter((key) => backup.data[key] !== undefined).map((key) => [key, backup.data[key]]),
+  );
   if (!Object.keys(data).length) throw new Error('The backup is empty.');
   return data;
 }
 
-const count = (list, noun) => list?.length ? list.length + ' ' + noun + (list.length === 1 ? '' : 's') : '';
+const count = (list, noun) => (list?.length ? list.length + ' ' + noun + (list.length === 1 ? '' : 's') : '');
 
 export function describeBackup(data) {
   const details = data.applicant?.details ?? {};
@@ -52,5 +60,7 @@ export function describeBackup(data) {
     data.applicant?.resume ? 'a résumé' : '',
     count(data.answers, 'screening answer'),
     count(data.applications, 'application'),
-  ].filter(Boolean).join(', ');
+  ]
+    .filter(Boolean)
+    .join(', ');
 }

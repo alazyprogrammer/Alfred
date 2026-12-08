@@ -26,7 +26,11 @@ try {
 
 // Saved answers are keyed by question; a newer answer replaces an older one.
 function mergeAnswers(answers, learned) {
-  const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const normalize = (text) =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
   const merged = [...answers];
   for (const entry of learned) {
     const index = merged.findIndex(({ question }) => normalize(question) === normalize(entry.question));
@@ -53,9 +57,15 @@ async function showJob() {
   job.classList.toggle('warning', skipped || entry?.status === 'Submitted');
   job.textContent = [
     skipped ? company + ' is on your companies to skip.' : '',
-    entry ? ({ Started: 'Started this application', Submitted: 'Applied' }[entry.status] ?? entry.status + ', added')
-      + ' on ' + entry.date + '.' : '',
-  ].filter(Boolean).join(' ');
+    entry
+      ? ({ Started: 'Started this application', Submitted: 'Applied' }[entry.status] ?? entry.status + ', added') +
+        ' on ' +
+        entry.date +
+        '.'
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   job.hidden = !job.textContent;
   mark.hidden = !entry || entry.status !== 'Started';
 }
@@ -74,7 +84,11 @@ async function logApplication(url, submitted) {
       [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readJobPage });
     } catch {}
     applications.unshift({
-      key: jobKey(url), url, ...describeJob(page ?? {}, url), date: today(), status: submitted ? 'Submitted' : 'Started',
+      key: jobKey(url),
+      url,
+      ...describeJob(page ?? {}, url),
+      date: today(),
+      status: submitted ? 'Submitted' : 'Started',
     });
   }
   await chrome.storage.local.set({ applications });
@@ -92,24 +106,37 @@ let pendingOrigins = [];
 // Many career sites embed the form from another site (for example Greenhouse) in an iframe.
 // Find the one frame that holds the application form, asking for access to embedded sites once.
 async function findFormFrame(quiet = false) {
-  const probe = async () => (await chrome.scripting.executeScript({
-    target: { tabId: tab.id, allFrames: true }, func: runApplication, args: [{ details: {} }, false, '', { probe: true }],
-  })).filter(({ result }) => result);
+  const probe = async () =>
+    (
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        func: runApplication,
+        args: [{ details: {} }, false, '', { probe: true }],
+      })
+    ).filter(({ result }) => result);
   let frames = await probe();
   let found = frames.filter(({ result }) => result.state === 'found');
   if (!found.length) {
-    const origins = [...new Set(frames.flatMap(({ result }) => result.frames ?? [])
-      .filter((src) => /^https:\/\//.test(src)).map((src) => new URL(src).origin + '/*'))];
+    const origins = [
+      ...new Set(
+        frames
+          .flatMap(({ result }) => result.frames ?? [])
+          .filter((src) => /^https:\/\//.test(src))
+          .map((src) => new URL(src).origin + '/*'),
+      ),
+    ];
     const missing = [];
-    for (const origin of origins) if (!await chrome.permissions.contains({ origins: [origin] })) missing.push(origin);
+    for (const origin of origins) if (!(await chrome.permissions.contains({ origins: [origin] }))) missing.push(origin);
     if (missing.length) {
       let granted = false;
       try {
         granted = await chrome.permissions.request({ origins: missing });
       } catch {
         pendingOrigins = missing;
-        status.textContent = 'This form is embedded from ' + missing.map((origin) => new URL(origin.slice(0, -2)).hostname).join(', ')
-          + '. Click Fill again and allow Alfred to read it.';
+        status.textContent =
+          'This form is embedded from ' +
+          missing.map((origin) => new URL(origin.slice(0, -2)).hostname).join(', ') +
+          '. Click Fill again and allow Alfred to read it.';
         return null;
       }
       if (!granted) {
@@ -122,9 +149,10 @@ async function findFormFrame(quiet = false) {
   }
   if (found.length === 1) return { frameId: found[0].frameId, url: found[0].result.url };
   if (quiet) return null;
-  status.textContent = found.length ? 'More than one possible application form was found.'
-    : frames.find(({ frameId }) => frameId === 0)?.result.message
-      || 'No supported application form was found. Try again once the application fields are visible.';
+  status.textContent = found.length
+    ? 'More than one possible application form was found.'
+    : frames.find(({ frameId }) => frameId === 0)?.result.message ||
+      'No supported application form was found. Try again once the application fields are visible.';
   return null;
 }
 
@@ -160,14 +188,25 @@ async function run(submit) {
             continue;
           }
           [{ result }] = await chrome.scripting.executeScript({
-            target: { tabId: tab.id, frameIds: [frame.frameId] }, func: runApplication,
-            args: [{
-              details, resume: applicant.resume,
-              workHistory: applicant.workHistory ?? [], educationHistory: applicant.educationHistory ?? [],
-            }, submit, frame.url, {
-              answers, continuing: step > 1,
-              employers: [details.employer, ...(applicant.workHistory ?? []).map((entry) => entry.employer)].filter(Boolean),
-            }],
+            target: { tabId: tab.id, frameIds: [frame.frameId] },
+            func: runApplication,
+            args: [
+              {
+                details,
+                resume: applicant.resume,
+                workHistory: applicant.workHistory ?? [],
+                educationHistory: applicant.educationHistory ?? [],
+              },
+              submit,
+              frame.url,
+              {
+                answers,
+                continuing: step > 1,
+                employers: [details.employer, ...(applicant.workHistory ?? []).map((entry) => entry.employer)].filter(
+                  Boolean,
+                ),
+              },
+            ],
           });
         } catch (error) {
           // The page navigated while Alfred was running; try again on the new page.
@@ -189,7 +228,8 @@ async function run(submit) {
         await showJob();
         return;
       }
-      if (step === maxSteps) status.textContent += ' Stopped after ' + maxSteps + ' steps. Run Alfred again to continue.';
+      if (step === maxSteps)
+        status.textContent += ' Stopped after ' + maxSteps + ' steps. Run Alfred again to continue.';
     }
   } catch {
     status.textContent = 'Could not complete this action. Check the application page before retrying.';

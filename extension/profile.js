@@ -1,39 +1,61 @@
 import { backupKeys, createBackup, describeBackup, readBackup } from './backup.js';
 import { buildExport, lines, statuses } from './jobs.js';
-import { isGitHubProfile, readResume, suggestEducation, suggestProfile, suggestSkills, suggestWorkHistory } from './resume.js';
+import {
+  isGitHubProfile,
+  readResume,
+  suggestEducation,
+  suggestProfile,
+  suggestSkills,
+  suggestWorkHistory,
+} from './resume.js';
 
 const sections = {
   Contact: [
-    ['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email', 'email'],
+    ['firstName', 'First name'],
+    ['lastName', 'Last name'],
+    ['email', 'Email', 'email'],
     ['phone', 'Phone (include country code)', 'tel'],
   ],
   Address: [
-    ['address2', 'Apartment or suite'], ['address1', 'Street address'],
-    ['addressLine1', 'Address Line 1'], ['addressLine2', 'Address Line 2'],
-    ['city', 'City'], ['region', 'State or province'], ['postalCode', 'Postal code'], ['country', 'Country'],
+    ['address2', 'Apartment or suite'],
+    ['address1', 'Street address'],
+    ['addressLine1', 'Address Line 1'],
+    ['addressLine2', 'Address Line 2'],
+    ['city', 'City'],
+    ['region', 'State or province'],
+    ['postalCode', 'Postal code'],
+    ['country', 'Country'],
   ],
   Work: [
-    ['employer', 'Current or most recent employer'], ['title', 'Current or most recent job title'],
+    ['employer', 'Current or most recent employer'],
+    ['title', 'Current or most recent job title'],
     ['experience', 'Years of experience'],
   ],
   Education: [
-    ['educationDegree', 'Degree'], ['educationSchool', 'School or college'],
-    ['educationStartDate', 'Start date', 'partial-date'], ['educationEndDate', 'End date', 'partial-date'],
-    ['educationCity', 'City'], ['educationCountry', 'Country'],
+    ['educationDegree', 'Degree'],
+    ['educationSchool', 'School or college'],
+    ['educationStartDate', 'Start date', 'partial-date'],
+    ['educationEndDate', 'End date', 'partial-date'],
+    ['educationCity', 'City'],
+    ['educationCountry', 'Country'],
     ['educationArea', 'Area of study'],
   ],
   Skills: [],
   Social: [
-    ['linkedin', 'LinkedIn URL', 'url'], ['github', 'GitHub URL', 'url'],
-    ['portfolio', 'Portfolio URL', 'url'], ['leetcode', 'LeetCode URL', 'url'],
+    ['linkedin', 'LinkedIn URL', 'url'],
+    ['github', 'GitHub URL', 'url'],
+    ['portfolio', 'Portfolio URL', 'url'],
+    ['leetcode', 'LeetCode URL', 'url'],
   ],
   'Diversity information': [
-    ['ethnicity', 'Ethnicity (optional)'], ['gender', 'Gender (optional)'],
+    ['ethnicity', 'Ethnicity (optional)'],
+    ['gender', 'Gender (optional)'],
   ],
   Preferences: [
     ['desiredLocation', 'Preferred work location'],
     ['employment', 'Employment type'],
-    ['salary', 'Salary expectation'], ['noticePeriod', 'Notice period', 'notice'],
+    ['salary', 'Salary expectation'],
+    ['noticePeriod', 'Notice period', 'notice'],
     ['militaryService', 'Have you served in the armed forces?', 'disclosure'],
     ['disability', 'Do you identify as a person with a disability?', 'disclosure'],
   ],
@@ -51,15 +73,39 @@ const sections = {
 
 const selfIdentification = new Set(['ethnicity', 'gender', 'militaryService', 'disability']);
 const selectChoices = {
-  disclosure: [['Yes', 'yes'], ['No', 'no'], ['Prefer not to say', 'prefer-not-to-say']],
-  yesno: [['Yes', 'Yes'], ['No', 'No']],
-  notice: ['Immediate joinee', '15 days', '30 days', '60 days', '90 days', 'Serving notice']
-    .map((option) => [option, option]),
+  disclosure: [
+    ['Yes', 'yes'],
+    ['No', 'no'],
+    ['Prefer not to say', 'prefer-not-to-say'],
+  ],
+  yesno: [
+    ['Yes', 'Yes'],
+    ['No', 'No'],
+  ],
+  notice: ['Immediate joinee', '15 days', '30 days', '60 days', '90 days', 'Serving notice'].map((option) => [
+    option,
+    option,
+  ]),
 };
 const commonSkills = [
-  'Communication', 'Leadership', 'Project management', 'Customer service', 'Microsoft Excel',
-  'Data analysis', 'Agile', 'Git', 'HTML', 'CSS', 'JavaScript', 'TypeScript', 'Python', 'Java',
-  'C++', 'SQL', 'AWS', 'Docker',
+  'Communication',
+  'Leadership',
+  'Project management',
+  'Customer service',
+  'Microsoft Excel',
+  'Data analysis',
+  'Agile',
+  'Git',
+  'HTML',
+  'CSS',
+  'JavaScript',
+  'TypeScript',
+  'Python',
+  'Java',
+  'C++',
+  'SQL',
+  'AWS',
+  'Docker',
 ];
 const form = document.querySelector('#profile-form');
 const status = document.querySelector('#status');
@@ -105,7 +151,9 @@ function addRoleDetails(grid, entry, endMonth) {
   grid.append(currentLabel, descriptionLabel);
 
   if (endMonth) {
-    const updateEndMonth = () => { endMonth.disabled = current.checked; };
+    const updateEndMonth = () => {
+      endMonth.disabled = current.checked;
+    };
     current.addEventListener('change', updateEndMonth);
     updateEndMonth();
   }
@@ -155,10 +203,14 @@ for (const [section, entries] of Object.entries(sections)) {
   fieldset.append(legend, grid);
   if (section === 'Work') {
     const dates = appendInputs(grid, [
-      ['startMonth', 'Start month', 'month'], ['endMonth', 'End month', 'month'],
+      ['startMonth', 'Start month', 'month'],
+      ['endMonth', 'End month', 'month'],
     ]);
-    primaryRole = { startMonth: dates.get('startMonth'), endMonth: dates.get('endMonth'),
-      ...addRoleDetails(grid, {}, dates.get('endMonth')) };
+    primaryRole = {
+      startMonth: dates.get('startMonth'),
+      endMonth: dates.get('endMonth'),
+      ...addRoleDetails(grid, {}, dates.get('endMonth')),
+    };
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'secondary';
@@ -225,10 +277,16 @@ function addWorkEntry(entry) {
   legend.textContent = 'Additional work experience';
   const grid = document.createElement('div');
   grid.className = 'grid';
-  const inputs = appendInputs(grid, [
-    ['employer', 'Employer', 'text'], ['title', 'Job title', 'text'],
-    ['startMonth', 'Start month', 'month'], ['endMonth', 'End month', 'month'],
-  ], entry);
+  const inputs = appendInputs(
+    grid,
+    [
+      ['employer', 'Employer', 'text'],
+      ['title', 'Job title', 'text'],
+      ['startMonth', 'Start month', 'month'],
+      ['endMonth', 'End month', 'month'],
+    ],
+    entry,
+  );
   const { current, description } = addRoleDetails(grid, entry, inputs.get('endMonth'));
   const removeEntry = document.createElement('button');
   removeEntry.type = 'button';
@@ -288,8 +346,7 @@ function chooseWorkModes(value, preserveCustom = false) {
     const name = choice.trim();
     if (!name) continue;
     const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const match = [...workModes].find(([option]) =>
-      option.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized);
+    const match = [...workModes].find(([option]) => option.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized);
     const checkbox = match?.[1] ?? (preserveCustom ? addWorkMode(name) : null);
     if (checkbox) checkbox.checked = true;
   }
@@ -306,8 +363,8 @@ function showResume() {
 function refreshButtons() {
   save.disabled = !ready || busy;
   upload.disabled = remove.disabled = !ready || busy;
-  importButton.disabled = !ready || busy || remove.checked
-    || !/\.pdf$/i.test(upload.files[0]?.name ?? resume?.name ?? '');
+  importButton.disabled =
+    !ready || busy || remove.checked || !/\.pdf$/i.test(upload.files[0]?.name ?? resume?.name ?? '');
 }
 
 const answerList = document.querySelector('#answer-list');
@@ -366,49 +423,51 @@ async function saveApplications(applications) {
 function showApplications(applications) {
   applicationsCache = applications;
   applicationsEmpty.hidden = applications.length > 0;
-  applicationList.replaceChildren(...applications.map((entry) => {
-    const row = document.createElement('div');
-    row.className = 'grid application-row';
-    const update = (change) => saveApplications(applicationsCache.map((item) =>
-      item.key === entry.key ? { ...item, ...change } : item));
-    const textInput = (name, key, maxLength) => {
-      const input = document.createElement('input');
-      input.maxLength = maxLength;
-      input.value = entry[key] ?? '';
-      input.addEventListener('change', () => update({ [key]: input.value.trim() }));
-      const label = document.createElement('label');
-      label.append(name, input);
-      return label;
-    };
-    const select = document.createElement('select');
-    for (const status of statuses) select.add(new Option(status, status));
-    select.value = statuses.includes(entry.status) ? entry.status : 'Started';
-    select.addEventListener('change', () => update({ status: select.value }));
-    const statusLabel = document.createElement('label');
-    statusLabel.append('Status', select);
+  applicationList.replaceChildren(
+    ...applications.map((entry) => {
+      const row = document.createElement('div');
+      row.className = 'grid application-row';
+      const update = (change) =>
+        saveApplications(applicationsCache.map((item) => (item.key === entry.key ? { ...item, ...change } : item)));
+      const textInput = (name, key, maxLength) => {
+        const input = document.createElement('input');
+        input.maxLength = maxLength;
+        input.value = entry[key] ?? '';
+        input.addEventListener('change', () => update({ [key]: input.value.trim() }));
+        const label = document.createElement('label');
+        label.append(name, input);
+        return label;
+      };
+      const select = document.createElement('select');
+      for (const status of statuses) select.add(new Option(status, status));
+      select.value = statuses.includes(entry.status) ? entry.status : 'Started';
+      select.addEventListener('change', () => update({ status: select.value }));
+      const statusLabel = document.createElement('label');
+      statusLabel.append('Status', select);
 
-    const meta = document.createElement('p');
-    meta.className = 'meta';
-    const date = document.createElement('span');
-    date.textContent = 'Added ' + entry.date;
-    const link = document.createElement('a');
-    link.href = /^https?:/.test(entry.url) ? entry.url : '#';
-    link.target = '_blank';
-    link.rel = 'noreferrer';
-    link.textContent = 'Open posting';
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'link';
-    remove.textContent = 'Remove';
-    remove.addEventListener('click', () => {
-      const next = applicationsCache.filter((item) => item.key !== entry.key);
-      saveApplications(next);
-      showApplications(next);
-    });
-    meta.append(date, link, remove);
-    row.append(textInput('Company', 'company', 120), textInput('Role', 'role', 200), statusLabel, meta);
-    return row;
-  }));
+      const meta = document.createElement('p');
+      meta.className = 'meta';
+      const date = document.createElement('span');
+      date.textContent = 'Added ' + entry.date;
+      const link = document.createElement('a');
+      link.href = /^https?:/.test(entry.url) ? entry.url : '#';
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      link.textContent = 'Open posting';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'link';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', () => {
+        const next = applicationsCache.filter((item) => item.key !== entry.key);
+        saveApplications(next);
+        showApplications(next);
+      });
+      meta.append(date, link, remove);
+      row.append(textInput('Company', 'company', 120), textInput('Role', 'role', 200), statusLabel, meta);
+      return row;
+    }),
+  );
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -421,7 +480,8 @@ const exportStatus = document.querySelector('#export-status');
 document.querySelector('#export').addEventListener('click', async () => {
   const stored = await chrome.storage.local.get(['applicant', 'jobSearch', 'applications']);
   download('alfred-job-search.json', buildExport(stored));
-  exportStatus.textContent = 'Saved alfred-job-search.json to your Downloads folder. Save the profile first to include unsaved changes.';
+  exportStatus.textContent =
+    'Saved alfred-job-search.json to your Downloads folder. Save the profile first to include unsaved changes.';
 });
 
 function download(name, data) {
@@ -466,8 +526,12 @@ backupRestore.addEventListener('change', async () => {
 
 refreshButtons();
 try {
-  const { applicant, answers, jobSearch, applications } =
-    await chrome.storage.local.get(['applicant', 'answers', 'jobSearch', 'applications']);
+  const { applicant, answers, jobSearch, applications } = await chrome.storage.local.get([
+    'applicant',
+    'answers',
+    'jobSearch',
+    'applications',
+  ]);
   for (const entry of answers ?? []) addAnswerRow(entry);
   targetRoles.value = (jobSearch?.roles ?? []).join('\n');
   skipCompanies.value = (jobSearch?.skipCompanies ?? []).join('\n');
@@ -526,7 +590,8 @@ async function importResume() {
       importStatus.textContent = 'Choose a nonempty PDF up to 5 MB.';
       return;
     }
-    const data = file ? new Uint8Array(await file.arrayBuffer())
+    const data = file
+      ? new Uint8Array(await file.arrayBuffer())
       : Uint8Array.from(atob(resume.base64), (character) => character.charCodeAt(0));
     const extracted = await readResume(data);
     const roles = suggestWorkHistory(extracted.lines);
@@ -573,12 +638,14 @@ async function importResume() {
     reviewedImport = true;
     const outcome = !extracted.lines.some((line) => line.trim())
       ? 'This PDF has no selectable text. Enter your details below.'
-      : added ? 'Added ' + added + (added === 1 ? ' suggestion.' : ' suggestions.')
+      : added
+        ? 'Added ' + added + (added === 1 ? ' suggestion.' : ' suggestions.')
         : 'No new profile details were found.';
     const replacement = replacedSections.length ? 'Replaced ' + replacedSections.join(' and ') + ' in the editor.' : '';
-    importStatus.textContent = [replacement, added || !replacement ? outcome : ''].filter(Boolean).join(' ')
-      + (missing ? ' Fill in the highlighted fields that apply to you.' : '')
-      + ' Review your details before saving.';
+    importStatus.textContent =
+      [replacement, added || !replacement ? outcome : ''].filter(Boolean).join(' ') +
+      (missing ? ' Fill in the highlighted fields that apply to you.' : '') +
+      ' Review your details before saving.';
   } catch {
     importStatus.textContent = 'Could not read this PDF. Try an unlocked, text-based PDF or enter your details below.';
   } finally {
@@ -611,15 +678,18 @@ form.addEventListener('submit', async (event) => {
   details.jobDescription = primaryRole.description.value;
   details.workMode = [...workModes].filter(([, input]) => input.checked).map(([value]) => value);
   details.skills = [...skillChoices.values()].filter(({ input }) => input.checked).map(({ value }) => value);
-  const customSkills = [...skillChoices.values()].map(({ value }) => value).filter((value) => !commonSkills.includes(value));
+  const customSkills = [...skillChoices.values()]
+    .map(({ value }) => value)
+    .filter((value) => !commonSkills.includes(value));
   const workHistory = [...workEntries.values()]
     .map(({ inputs, current, description }) => ({
       ...Object.fromEntries([...inputs].map(([key, input]) => [key, input.disabled ? '' : input.value.trim()])),
       current: current.checked,
       description: description.value,
     }))
-    .filter(({ current, description, ...entry }) =>
-      current || description.trim() || Object.values(entry).some(Boolean));
+    .filter(
+      ({ current, description, ...entry }) => current || description.trim() || Object.values(entry).some(Boolean),
+    );
   const educationHistory = [...educationEntries.values()]
     .map((inputs) => Object.fromEntries([...inputs].map(([key, input]) => [key, input.value.trim()])))
     .filter((entry) => Object.values(entry).some(Boolean));
@@ -645,7 +715,10 @@ form.addEventListener('submit', async (event) => {
       nextResume = { name: file.name, type: types[extension], base64: data.split(',')[1] };
     }
     const answers = [...answerRows.values()]
-      .map(({ questionInput, answerInput }) => ({ question: questionInput.value.trim(), answer: answerInput.value.trim() }))
+      .map(({ questionInput, answerInput }) => ({
+        question: questionInput.value.trim(),
+        answer: answerInput.value.trim(),
+      }))
       .filter(({ question, answer }) => question && answer);
     await chrome.storage.local.set({
       applicant: { details, workHistory, educationHistory, customSkills, resume: nextResume ?? null },

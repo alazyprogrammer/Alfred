@@ -2,10 +2,24 @@
 
 export const statuses = ['Started', 'Submitted', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'];
 
-export const lines = (text) => [...new Set(String(text ?? '').split('\n').map((line) => line.trim()).filter(Boolean))];
+export const lines = (text) => [
+  ...new Set(
+    String(text ?? '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean),
+  ),
+];
 
-const sameText = (a, b) => a.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-  === b.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const sameText = (a, b) =>
+  a
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim() ===
+  b
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 
 // One key per job, so the same posting is not logged twice.
 export function jobKey(url) {
@@ -17,8 +31,12 @@ export function jobKey(url) {
 
 // Chrome injects this into the job page, so it must stay self-contained.
 export function readJobPage() {
-  const meta = (name) => document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.content?.trim() ?? '';
-  const text = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const meta = (name) =>
+    document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.content?.trim() ?? '';
+  const text = (value) =>
+    String(value ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
   // Most career sites describe the job for search engines as a JobPosting with the hiring company's name.
   let posting = {};
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -41,21 +59,32 @@ export function readJobPage() {
   };
 }
 
-const jobBoards = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|myworkdayjobs\.com|icims\.com)$/;
+const jobBoards =
+  /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|myworkdayjobs\.com|icims\.com)$/;
 // Site names and title parts that are not a company.
-const generic = /^(linkedin|careers?|jobs?|job board|current openings|open positions|open roles|job openings|join us|work with us|apply)$/i;
+const generic =
+  /^(linkedin|careers?|jobs?|job board|current openings|open positions|open roles|job openings|join us|work with us|apply)$/i;
 const titleCase = (name) => name.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (char) => char.toUpperCase());
 
 // The company named in the web address: samsara.com, careers.microsoft.com, job-boards.greenhouse.io/samsara.
 function companyFromUrl(url) {
   const { hostname, pathname, searchParams } = new URL(url);
-  if (/(^|\.)(myworkdayjobs|myworkdaysite)\.com$|(^|\.)icims\.com$/.test(hostname)) return titleCase(hostname.split('.')[0].replace(/^careers-/, ''));
+  if (/(^|\.)(myworkdayjobs|myworkdaysite)\.com$|(^|\.)icims\.com$/.test(hostname))
+    return titleCase(hostname.split('.')[0].replace(/^careers-/, ''));
   if (jobBoards.test(hostname)) {
-    return titleCase(searchParams.get('for') ?? pathname.split('/').filter(Boolean).find((part) => part !== 'embed') ?? '');
+    return titleCase(
+      searchParams.get('for') ??
+        pathname
+          .split('/')
+          .filter(Boolean)
+          .find((part) => part !== 'embed') ??
+        '',
+    );
   }
   const labels = hostname.split('.');
   // example.co.uk keeps "example", not "co".
-  const index = labels.length > 2 && /^(co|com|org|net|ac|gov)$/.test(labels.at(-2)) ? labels.length - 3 : labels.length - 2;
+  const index =
+    labels.length > 2 && /^(co|com|org|net|ac|gov)$/.test(labels.at(-2)) ? labels.length - 3 : labels.length - 2;
   return titleCase(labels[Math.max(0, index)] ?? '');
 }
 
@@ -63,14 +92,19 @@ function companyFromUrl(url) {
 export function describeJob({ title = '', site = '', heading = '', postingCompany = '', postingRole = '' }, url) {
   let role = postingRole;
   // Workday's job data names the legal entity ("IL00 Mellanox Technologies, Ltd."); its web address names the company.
-  let company = /(^|\.)(myworkdayjobs|myworkdaysite)\.com$/.test(new URL(url).hostname) ? companyFromUrl(url) : postingCompany;
+  let company = /(^|\.)(myworkdayjobs|myworkdaysite)\.com$/.test(new URL(url).hostname)
+    ? companyFromUrl(url)
+    : postingCompany;
   const clean = title.replace(/^\(\d+\)\s*/, '').replace(/^job application for\s+/i, '');
   // "Role at Company", or LinkedIn's "Company hiring Role in Place | LinkedIn".
   const at = clean.match(/^(.+?)\s+at\s+(.+)$/i);
   const hiring = clean.match(/^(.+?)\s+hiring\s+(.+?)(?:\s+in\s+.+?)?(?:\s+[|\-–—]\s+linkedin)?$/i);
   if (at) [role, company] = [role || at[1], company || at[2]];
   else if (hiring) [role, company] = [role || hiring[2], company || hiring[1]];
-  const parts = clean.split(/\s+[|\-–—]\s+/).map((part) => part.trim()).filter((part) => part && !generic.test(part));
+  const parts = clean
+    .split(/\s+[|\-–—]\s+/)
+    .map((part) => part.trim())
+    .filter((part) => part && !generic.test(part));
   const { hostname } = new URL(url);
   const linkedIn = /(^|\.)linkedin\.com$/.test(hostname);
   const fromUrl = linkedIn ? '' : companyFromUrl(url);
@@ -78,8 +112,10 @@ export function describeJob({ title = '', site = '', heading = '', postingCompan
   if (!company) {
     // A title part counts as the company only if it is the site name or matches the web address,
     // so a location in "Engineer - Bengaluru, India" is never taken for the company.
-    company = parts.find((part) => site && sameText(part, site))
-      ?? parts.find((part) => fromUrl && sameText(part.replace(/\s+(inc|llc|ltd|corp)\.?$/i, ''), fromUrl)) ?? '';
+    company =
+      parts.find((part) => site && sameText(part, site)) ??
+      parts.find((part) => fromUrl && sameText(part.replace(/\s+(inc|llc|ltd|corp)\.?$/i, ''), fromUrl)) ??
+      '';
   }
   company ||= (site && !generic.test(site) ? site : '') || fromUrl;
   company = company.replace(/\s+(careers?|jobs)$/i, '');
@@ -110,6 +146,12 @@ export function buildExport({ applicant, jobSearch, applications }) {
       workMode: details.workMode ?? [],
       skills: details.skills ?? [],
     },
-    applications: (applications ?? []).map(({ company, role, url, date, status }) => ({ company, role, url, date, status })),
+    applications: (applications ?? []).map(({ company, role, url, date, status }) => ({
+      company,
+      role,
+      url,
+      date,
+      status,
+    })),
   };
 }
