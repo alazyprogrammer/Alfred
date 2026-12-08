@@ -1,4 +1,11 @@
-// Chrome serializes this function before injecting it into the active tab, so it must stay self-contained.
+// Fills the application form on the page. Bundled into dist/content.js and run in the page by the popup.
+import { fieldKeys } from '../shared/aliases.js';
+import { createChoiceMatcher } from '../shared/choice-matcher.js';
+import { createIntents, disclosure, referralQuestion } from '../shared/intents.js';
+import { labelPatterns } from '../shared/label-patterns.js';
+import { normalize, sameText } from '../shared/normalize.js';
+import { createAnswerer } from '../shared/resolvers.js';
+
 // It returns { state, message, learned } where state is one of:
 //   'advanced'    filled this step and moved to the next one (the popup runs it again)
 //   'needs-input' required questions are still empty; they are highlighted on the page
@@ -12,73 +19,6 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
   if (!options.probe && location.href !== expectedUrl)
     return result('error', 'The page changed. Reopen Alfred on the application.');
 
-  const normalize = (value) =>
-    String(value ?? '')
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
-
-  const aliases = {
-    firstName: 'given name|first name|firstname|fname|preferred first name|preferred name',
-    lastName: 'family name|last name|lastname|surname|lname|preferred last name',
-    fullName: 'name|full name|your name|candidate name|applicant name|legal name',
-    email: 'email|email address|e mail|e mail address',
-    phone: 'tel|tel national|phone|telephone|phone number|mobile number|mobile phone number|mobile',
-    phoneCountryCode:
-      'tel country code|phone country code|mobile country code|telephone country code|dialing code|dialling code',
-    address1: 'street address',
-    address2: 'apt|apartment|suite|apartment or suite|apt suite',
-    addressLine1: 'address line1|address line 1|address 1|address1',
-    addressLine2: 'address line2|address line 2|address 2|address2',
-    city: 'address level2|city|town|location city|current city|city of residence|current location|location',
-    region: 'address level1|state|province|state province|state or province|region',
-    postalCode: 'postal code|zip code|zip|postcode',
-    country: 'country|country name|country region|country of residence',
-    employer: 'current employer|most recent employer|current company|company name',
-    title: 'current job title|current title|most recent job title',
-    experience: 'years of experience|total years of experience',
-    educationDegree: 'degree|education degree',
-    educationSchool: 'school or college|school name|college name|university name|education institution',
-    educationStartDate: 'education start date|school start date|college start date',
-    educationEndDate: 'education end date|school end date|college end date',
-    educationCity: 'education city|school city|college city',
-    educationCountry: 'education country|school country|college country',
-    educationArea: 'area of study|field of study|major',
-    skills: 'skills|technical skills|relevant skills',
-    linkedin: 'linkedin|linked in|linkedin url|linkedin profile|linkedin profile url',
-    github: 'github|git hub|github url|git hub url|github profile|github profile url',
-    portfolio: 'portfolio|portfolio url|personal website|website',
-    leetcode:
-      'leetcode|leet code|leetcode url|leet code url|leetcode profile|leetcode profile url|leet code profile url',
-    desiredLocation: 'preferred location|preferred work location|desired location',
-    workMode: 'work arrangement|work preference|preferred work arrangement',
-    employment: 'employment type|preferred employment type',
-    salary: 'salary expectation|salary expectations|expected salary|desired salary',
-    noticePeriod: 'notice period|current notice period|notice period in days|notice period days',
-    resume: 'resume|r sum|cv|resume cv|r sum cv|attach resume|upload resume|upload your resume',
-  };
-  // When a label is a full question rather than a short name, match it by pattern instead.
-  // Order matters: the first pattern that matches wins.
-  const labelPatterns = [
-    ['linkedin', /\blinked ?in\b/],
-    ['github', /\bgit ?hub\b/],
-    ['leetcode', /\bleet ?code\b/],
-    ['portfolio', /\b(portfolio|personal (web ?)?site|personal website)\b/],
-    ['noticePeriod', /\bnotice period\b|\bhow soon can you (join|start)\b/],
-    ['currentCtc', /\bcurrent\b.*\b(ctc|salary|compensation|package|pay)\b/],
-    [
-      'salary',
-      /\b(expected|desired|expectation|expectations)\b.*\b(ctc|salary|compensation|package|pay)\b|\b(ctc|salary|compensation)\b.*\bexpect/,
-    ],
-    // Total experience only: "years of experience in Java" is a different question.
-    ['experience', /\byears? of ([a-z]+ ){0,4}experience\b(?!.*\b(in|with|using|on)\b)/],
-    ['employer', /\b(current|present|most recent|latest) (company|employer|organi[sz]ation)\b/],
-    ['title', /\b(current|present|most recent|latest) (job )?(title|designation|role|position)\b/],
-    ['desiredLocation', /\bpreferred (work |job )?location\b/],
-    ['postalCode', /\b(zip|postal|pin) ?code\b/],
-    ['city', /\bcurrent (city|location)\b|\bwhere are you (currently )?(based|located)\b/],
-  ];
   const types = {
     text: true,
     email: true,
@@ -92,15 +32,6 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     'select-one': true,
     textarea: true,
   };
-  // Keys also match without spaces, because "LinkedIn" normalizes to "linked in".
-  const fieldKeys = new Map(
-    Object.entries(aliases).flatMap(([key, names]) =>
-      names.split('|').flatMap((name) => [
-        [name, key],
-        [name.replaceAll(' ', ''), key],
-      ]),
-    ),
-  );
   const details = {
     ...applicant.details,
     fullName: [applicant.details.firstName, applicant.details.lastName].filter(Boolean).join(' '),
@@ -177,109 +108,13 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         .trim() ?? ''
     );
   }
-  const stopWords = new Set(
-    (
-      'a an and are as at be by can do does for from have has how i if in is it many ' +
-      'much of on or please our the this to what when which with would you your'
-    ).split(' '),
-  );
-  const tokens = (text) =>
-    new Set(
-      normalize(text)
-        .split(' ')
-        .filter((word) => word && !stopWords.has(word)),
-    );
   const savedAnswers = (options.answers ?? []).filter((entry) => entry?.question && entry.answer !== undefined);
-  // Common questions, answered from the profile. Each rule is [pattern, answer(question)].
-  const pageText = normalize(document.title + ' ' + location.hostname);
-  const employers = (options.employers ?? []).map(normalize).filter(Boolean);
-  const workMode = (details.workMode ?? []).map(normalize);
-  const yesNo = (value) => (value ? 'Yes' : 'No');
-  const disclosure = (value) => ({ yes: 'Yes', no: 'No', 'prefer-not-to-say': 'Prefer not to say' })[value];
-  const consents = '(willing|comfortable|able|open|ok|okay|agree|fine|available|prepared|happy)';
-  const referralQuestion =
-    /\bhow did you (hear|find|learn|come across)\b|\bwhere (did|have) you (hear|heard|find|found|see|seen|learn|learned) about\b|\b(referral|application|candidate) source\b/;
-  const intents = [
-    // Authorization comes first: "authorized to work without sponsorship?" asks about authorization.
-    [
-      /\b(authori[sz]ed|eligible|permitted|legally able|right) to work\b|\bwork (authori[sz]ation|permit)\b/,
-      () => details.workAuthorization,
-    ],
-    [/\b(require|need|requiring|needing)\b.*\b(sponsor|sponsorship|visa)\b|\bsponsorship\b/, () => details.sponsorship],
-    // "Do you require relocation assistance?" is not "Are you willing to relocate?": leave it to the applicant.
-    [
-      /\breloca\w*\b.*\b(assistance|package|support|benefits?|reimburse\w*|stipend|expenses?)\b|\b(assistance|package|support)\b.*\breloca/,
-      () => undefined,
-    ],
-    [/\breloca/, () => details.relocate],
-    [
-      /\b(18|eighteen)\b.*\b(years|older|age)\b|\bage of (18|eighteen)\b|\bat least (18|eighteen)\b/,
-      () => details.over18,
-    ],
-    [/\bbackground (check|verification|screening)\b/, () => details.backgroundCheck],
-    [referralQuestion, () => details.referralSource],
-    // "Have you worked for <company> before?": yes only if a past employer is named in the question or the page.
-    [
-      /\b(previously|ever|formerly)\b.*\b(employed|worked) (at|for|by)\b|\b(employed|worked) (at|for|by)\b.*\b(previously|before)\b|\bformer employee\b|\bcurrent or former\b/,
-      (question) =>
-        employers.length
-          ? yesNo(
-              employers.some(
-                (name) => ` ${normalize(question)} `.includes(` ${name} `) || ` ${pageText} `.includes(` ${name} `),
-              ),
-            )
-          : undefined,
-    ],
-    // Office questions follow the saved work arrangement, but only when they ask whether you are willing.
-    [
-      new RegExp(
-        `\\b(on ?site|in office|from office|office based|hybrid)\\b.*\\b${consents}\\b|\\b${consents}\\b.*\\b(on ?site|in office|from office|office based|hybrid)\\b`,
-      ),
-      (question) => {
-        if (!workMode.length) return undefined;
-        const asked = /\bhybrid\b/.test(normalize(question)) ? 'hybrid' : 'on site';
-        return yesNo(workMode.includes(asked) || (asked === 'hybrid' && workMode.includes('on site')));
-      },
-    ],
-    [
-      new RegExp(`\\b${consents}\\b.*\\bremote(ly)?\\b|\\bwork(ing)? remotely\\b`),
-      () => (workMode.length ? yesNo(workMode.includes('remote')) : undefined),
-    ],
-    // Voluntary self-identification, answered only from what the applicant saved.
-    [/\bgender\b|\bsex\b/, () => details.gender],
-    [/\b(race|ethnicity|ethnic)\b/, () => details.ethnicity],
-    [/\bveteran\b|\b(military|armed forces)\b/, () => disclosure(details.militaryService)],
-    [/\bdisabilit/, () => disclosure(details.disability)],
-  ];
-  function intentAnswer(question) {
-    const text = normalize(question);
-    if (!text) return undefined;
-    for (const [pattern, answer] of intents) {
-      if (!pattern.test(text)) continue;
-      const value = answer(question);
-      return value === undefined || value === '' ? undefined : String(value);
-    }
-    return undefined;
-  }
-  // A saved answer to the same question wins, then the common-question rules, then a close saved match.
-  function findAnswer(question) {
-    const wanted = normalize(question);
-    if (!wanted) return undefined;
-    const exact = savedAnswers.find((entry) => normalize(entry.question) === wanted);
-    if (exact) return exact.answer;
-    const intent = intentAnswer(question);
-    if (intent !== undefined) return intent;
-    const asked = tokens(question);
-    let best;
-    let bestScore = 0;
-    for (const entry of savedAnswers) {
-      const known = tokens(entry.question);
-      const shared = [...asked].filter((word) => known.has(word)).length;
-      const score = shared / new Set([...asked, ...known]).size;
-      if (score > bestScore) [best, bestScore] = [entry, score];
-    }
-    return bestScore >= 0.7 ? best.answer : undefined;
-  }
+  const intents = createIntents({
+    details,
+    employers: options.employers ?? [],
+    pageText: `${document.title} ${location.hostname}`,
+  });
+  const { findAnswer } = createAnswerer({ intents, savedAnswers });
 
   const controlSelector = 'input, select, textarea, button, [role="button"]';
   const buttonSelector = 'button, input[type="submit"], [role="button"]';
@@ -336,129 +171,10 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     );
     return options.length === 1 ? options[0].value : undefined;
   }
-  const same = (text, choice) => normalize(text) === normalize(choice);
-  const firstWord = (text) => normalize(text).split(' ')[0];
-  const isYesNo = (answer) => ['yes', 'no'].includes(normalize(answer));
-  // Pick the single option that matches an answer: exactly, by prefix, or "Yes"/"No" by its first word.
-  // A number such as "7" also matches a range option: "6-8 years", "5 to 10", "9+ years", "less than 2".
-  function inRange(text, answer) {
-    if (!/^\d+(\.\d+)?$/.test(String(answer).trim())) return false;
-    const n = Number(answer);
-    const t = String(text).toLowerCase();
-    let m = t.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)/);
-    if (m) return n >= Number(m[1]) && n <= Number(m[2]);
-    if ((m = t.match(/(\d+(?:\.\d+)?)\s*\+|(?:more than|over|above|at least)\s*(\d+(?:\.\d+)?)/)))
-      return n >= Number(m[1] ?? m[2]);
-    if ((m = t.match(/(?:less than|under|below|up to)\s*(\d+(?:\.\d+)?)/))) return n < Number(m[1]);
-    return false;
-  }
-  // "I don't wish to answer", "Decline to self-identify", "Prefer not to say".
-  const declines = (text) =>
-    /\b(don ?t|do not|not) wish\b|\bdecline\b|\bprefer not\b|\bnot to (answer|say|disclose)\b/.test(normalize(text));
-  const negative = (text) => /\b(no|not|don ?t|do not|am not|never)\b/.test(normalize(text)) && !declines(text);
-  const synonyms = { male: 'man', man: 'male', female: 'woman', woman: 'female' };
-  // A nationality also matches the broader groups forms list it under, most specific first:
-  // "Indian" picks "South Asian (…)" when a form has it, otherwise "Asian".
-  // Each entry is [nationalities, levels]; each level lists names forms use for the same group.
-  // A saved group name falls back to its other names and to broader levels, never to narrower ones.
-  const asian = ['Asian'];
-  const ethnicGroups = [
-    ['indian|pakistani|bangladeshi|sri lankan|nepali|nepalese|bhutanese|maldivian', [['South Asian'], asian]],
-    ['chinese|japanese|korean|mongolian|taiwanese|tibetan|hong konger', [['East Asian'], asian]],
-    [
-      'filipino|filipina|vietnamese|thai|indonesian|malaysian|singaporean|burmese|cambodian|laotian|hmong',
-      [['Southeast Asian', 'South East Asian'], asian],
-    ],
-    [
-      'lebanese|iranian|persian|iraqi|syrian|egyptian|moroccan|algerian|tunisian|libyan|saudi|emirati|jordanian' +
-        '|palestinian|israeli|turkish|kuwaiti|qatari|bahraini|omani|yemeni|arab|kurdish',
-      [['Middle Eastern', 'North African', 'Arab']],
-    ],
-    [
-      'nigerian|kenyan|ghanaian|ethiopian|eritrean|somali|ugandan|tanzanian|rwandan|cameroonian|senegalese' +
-        '|congolese|zimbabwean|jamaican|haitian|trinidadian|barbadian',
-      [['Black', 'African American', 'African']],
-    ],
-    [
-      'mexican|colombian|puerto rican|cuban|dominican|salvadoran|guatemalan|honduran|nicaraguan|costa rican' +
-        '|panamanian|venezuelan|ecuadorian|peruvian|bolivian|chilean|argentinian|argentine|uruguayan|paraguayan' +
-        '|latin american|chicano|chicana',
-      [['Hispanic', 'Latino', 'Latina', 'Latinx', 'Latine']],
-    ],
-    [
-      'british|english|scottish|welsh|irish|german|french|italian|spanish|portuguese|dutch|belgian|swiss|austrian' +
-        '|swedish|norwegian|danish|finnish|icelandic|polish|czech|slovak|hungarian|romanian|bulgarian|greek' +
-        '|russian|ukrainian|croatian|serbian',
-      [['White', 'Caucasian', 'European']],
-    ],
-    [
-      'samoan|tongan|fijian|chamorro|maori|hawaiian|polynesian|micronesian|melanesian',
-      [['Native Hawaiian', 'Pacific Islander']],
-    ],
-    [
-      'cherokee|navajo|sioux|lakota|apache|ojibwe|first nations|inuit',
-      [['Native American', 'American Indian', 'Alaska Native', 'Indigenous']],
-    ],
-  ].map(([names, levels]) => [new RegExp(`^(${names})$`), levels]);
-  function broader(answer) {
-    const text = normalize(answer);
-    if (!text || text !== normalize(details.ethnicity)) return [];
-    for (const [names, levels] of ethnicGroups) {
-      if (names.test(text)) return levels.flat();
-      const level = levels.findIndex((names) => names.some((name) => normalize(name) === text));
-      if (level >= 0)
-        return levels
-          .slice(level)
-          .flat()
-          .filter((name) => normalize(name) !== text);
-    }
-    return [];
-  }
-  // "American Indian" is a different group from Indian.
-  const words = (text) => ` ${normalize(text).replace(/\bamerican indian\b/g, 'native american')} `;
-  // Degrees: "B.E. in Computer Science" or "B.Tech" picks "Bachelor's Degree"; "M.Tech", "MBA" pick "Master's".
-  function degreeLevel(answer) {
-    const text = normalize(answer).replace(/\b([bm]) (e|tech|sc|s|a|com|ca|ba|eng|arch|des|ed|phil)\b/g, '$1$2');
-    if (/\b(ph ?d|doctor(ate)?|d ?phil)\b/.test(text)) return ['Doctorate', 'Doctoral', 'Doctor', 'PhD', 'Ph.D'];
-    if (/\b(master s?|masters|m(e|tech|sc|s|a|com|ca|ba|eng|arch|des|ed|phil))\b/.test(text))
-      return ["Master's Degree", 'Masters', 'Master'];
-    if (/\b(bachelor s?|bachelors|b(e|tech|sc|s|a|com|ca|ba|eng|arch|des|ed))\b/.test(text))
-      return ["Bachelor's Degree", 'Bachelors', 'Bachelor'];
-    if (/\bassociate s? degree\b/.test(text)) return ["Associate's Degree", 'Associate'];
-    if (/\bdiploma\b/.test(text)) return ['Diploma'];
-    return [];
-  }
-  function pickChoice(items, answer, textsOf) {
-    const degree =
-      normalize(answer) === normalize(details.educationDegree) ||
-      (applicant.educationHistory ?? []).some((entry) => normalize(entry.educationDegree) === normalize(answer));
-    for (const candidate of [answer, ...broader(answer), ...(degree ? degreeLevel(answer) : [])]) {
-      const found = pickOne(items, candidate, textsOf);
-      if (found) return found;
-    }
-    return undefined;
-  }
-  function pickOne(items, answer, textsOf) {
-    const other = synonyms[normalize(answer)];
-    const tests = [
-      (text) => same(text, answer),
-      (text) => normalize(text).startsWith(normalize(answer)),
-      (text) => isYesNo(answer) && firstWord(text) === normalize(answer),
-      (text) => inRange(text, answer),
-      (text) => Boolean(other) && (same(text, other) || firstWord(text) === other),
-      (text) => declines(answer) && declines(text),
-      // Options worded as statements: "I am not a protected veteran" answers No, "I identify as…" answers Yes.
-      (text) => isYesNo(answer) && !declines(text) && negative(text) === (normalize(answer) === 'no'),
-      // The option names the answer somewhere: "South Asian (inclusive of … Indian …)".
-      (text) => !isYesNo(answer) && normalize(answer).length > 3 && words(text).includes(` ${normalize(answer)} `),
-    ];
-    for (const test of tests) {
-      const found = items.filter((item) => textsOf(item).some(test));
-      if (found.length === 1) return found[0];
-      if (found.length > 1) return undefined;
-    }
-    return undefined;
-  }
+  const { pickChoice } = createChoiceMatcher({
+    ethnicity: details.ethnicity,
+    degrees: [details.educationDegree, ...(applicant.educationHistory ?? []).map((entry) => entry.educationDegree)],
+  });
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // Custom dropdowns: an <input role="combobox"> that shows the chosen option as text beside it.
@@ -605,7 +321,8 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     );
   }
   const { form, fields, keys } = matchingForms[0];
-  const submitted = (globalThis.alfredSubmitAttempts ??= new WeakSet());
+  globalThis.alfredSubmitAttempts ??= new WeakSet();
+  const submitted = globalThis.alfredSubmitAttempts;
   if (submit && submitted.has(form))
     return result('error', 'A submit attempt was already made. Check the page for its outcome.');
 
@@ -804,7 +521,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       value = chooseOption(field, values, (text, choice) =>
         key === 'workMode'
           ? normalize(text).replaceAll(' ', '') === normalize(choice).replaceAll(' ', '')
-          : same(text, choice),
+          : sameText(text, choice),
       );
       if (value === undefined) continue;
     }
@@ -1000,7 +717,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       input.blur();
       return Boolean(input.value);
     }
-    const escape = () =>
+    const pressEscape = () =>
       (document.activeElement ?? document.body).dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }),
       );
@@ -1186,7 +903,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         pickChoice(items, answer, (option) => [clean(option.textContent)]) ??
         (loose ? items.find((option) => normalize(option.textContent).startsWith(normalize(answer))) : undefined);
       if (!choice) {
-        escape();
+        pressEscape();
         return false;
       }
       press(choice);
@@ -1228,7 +945,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         await sleep(400);
         if (chosenIn(box).length > before) break;
       }
-      escape();
+      pressEscape();
       return chosenIn(box).length > before;
     }
     async function chooseRadio(box, answer) {

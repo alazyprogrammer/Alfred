@@ -10,12 +10,12 @@
   <p>Test page that embeds the application form in an iframe, like company sites that embed Greenhouse. Nothing is sent anywhere.</p>
   <iframe src="common-questions.html" title="Application"></iframe>
   <script type="module">
-    import { runApplication } from '../extension/application.js';
+    import { runApplication } from '../../extension/content/application.js';
     // Imitates the popup's probe of every frame.
     window.probeAll = async () => ({
       top: await runApplication({ details: {} }, false, '', { probe: true }),
       frame: await document.querySelector('iframe').contentWindow.eval(
-        "import('../extension/application.js').then(({ runApplication }) => runApplication({ details: {} }, false, '', { probe: true }))"),
+        "import('../../extension/content/application.js').then(({ runApplication }) => runApplication({ details: {} }, false, '', { probe: true }))"),
     });
   </script>
 </body>

@@ -44,7 +44,7 @@
     <button type="submit">Submit application</button>
   </form>
   <script type="module">
-    import { runApplication } from '../extension/application.js';
+    import { runApplication } from '../../extension/content/application.js';
     window.runTest = (answers = []) => runApplication({ details: {
       firstName: 'Test', lastName: 'User', email: 'test@example.com', linkedin: 'https://linkedin.com/in/test',
       currentCtc: '40 LPA', salary: 'Negotiable', experience: '7', noticePeriod: '60 days',

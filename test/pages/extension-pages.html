@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Senior Backend Engineer at Acme Test</title>
-  <link rel="stylesheet" href="../extension/style.css">
+  <link rel="stylesheet" href="../../extension/style.css">
 </head>
 <body>
   <script type="module">
@@ -33,7 +33,7 @@
         },
         onChanged: { addListener: (listener) => listeners.push(listener) },
       },
-      runtime: { openOptionsPage() {}, getURL: (path) => '../extension/' + path },
+      runtime: { openOptionsPage() {}, getURL: (path) => '../../extension/' + path },
       permissions: { contains: async () => true, request: async () => true },
       tabs: {
         query: async () => [{ id: 1, url: window.testTabUrl ?? 'https://job-boards.greenhouse.io/acme/jobs/123' }],
@@ -42,19 +42,28 @@
       },
       scripting: {
         // Runs the injected function against this page instead of a real tab.
-        executeScript: async ({ func, args = [] }) => [{ result: await (window.testScriptResult?.(func, args) ?? func(...args)) }],
+        // Injecting the bundle loads the content script from source instead.
+        executeScript: async ({ files, func, args = [] }) => {
+          if (files) {
+            const { runApplication } = await import('../../extension/content/application.js');
+            globalThis.Alfred = { runApplication };
+            return [];
+          }
+          return [{ result: await (window.testScriptResult?.(func, args) ?? func(...args)) }];
+        },
       },
     };
-    const page = new URLSearchParams(location.search).get('page') ?? 'profile';
-    const html = await fetch(`../extension/${page}.html`).then((response) => response.text());
+    const page = { profile: 'profile/profile', popup: 'popup' }[new URLSearchParams(location.search).get('page') ?? 'profile'];
+    const folder = page.replace(/[^/]+$/, '');
+    const html = await fetch(`../../extension/${page}.html`).then((response) => response.text());
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     document.body.className = parsed.body.className;
     document.body.innerHTML = parsed.body.innerHTML;
-    await import(`../extension/${page}.js?v=${Date.now()}`);
+    await import(`../../extension/${page}.js?v=${Date.now()}`);
     // Other scripts the page loads, such as the Workday sign-in on the profile page.
     for (const script of parsed.querySelectorAll('script[type="module"][src]')) {
       const src = script.getAttribute('src');
-      if (src !== `${page}.js`) await import(`../extension/${src}?v=${Date.now()}`);
+      if (`${folder}${src}` !== `${page}.js`) await import(`../../extension/${folder}${src}?v=${Date.now()}`);
     }
     window.pageReady = true;
   </script>

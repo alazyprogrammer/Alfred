@@ -1,5 +1,5 @@
-import { runApplication } from './application.js';
-import { describeJob, findApplication, isSkipped, jobKey, readJobPage, today } from './jobs.js';
+import { readJobPage } from './content/page-context.js';
+import { describeJob, findApplication, isSkipped, jobKey, today } from './shared/jobs.js';
 
 const fill = document.querySelector('#fill');
 const apply = document.querySelector('#apply');
@@ -67,7 +67,7 @@ async function showJob() {
     .filter(Boolean)
     .join(' ');
   job.hidden = !job.textContent;
-  mark.hidden = !entry || entry.status !== 'Started';
+  mark.hidden = entry?.status !== 'Started';
 }
 
 // Add the job to the applications log, or update its status.
@@ -99,6 +99,16 @@ mark.onclick = async () => {
   await showJob();
 };
 
+// Injects the content bundle into the target frames, then runs Alfred's form filler there.
+async function runInPage(target, args) {
+  await chrome.scripting.executeScript({ target, files: ['dist/content.js'] });
+  return chrome.scripting.executeScript({
+    target,
+    func: (...args) => globalThis.Alfred?.runApplication(...args),
+    args,
+  });
+}
+
 const maxSteps = 15;
 // Sites the applicant must allow before Alfred can read an embedded application form.
 let pendingOrigins = [];
@@ -107,13 +117,9 @@ let pendingOrigins = [];
 // Find the one frame that holds the application form, asking for access to embedded sites once.
 async function findFormFrame(quiet = false) {
   const probe = async () =>
-    (
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id, allFrames: true },
-        func: runApplication,
-        args: [{ details: {} }, false, '', { probe: true }],
-      })
-    ).filter(({ result }) => result);
+    (await runInPage({ tabId: tab.id, allFrames: true }, [{ details: {} }, false, '', { probe: true }])).filter(
+      ({ result }) => result,
+    );
   let frames = await probe();
   let found = frames.filter(({ result }) => result.state === 'found');
   if (!found.length) {
@@ -187,27 +193,23 @@ async function run(submit) {
             if (!patient || attempt === 7) return;
             continue;
           }
-          [{ result }] = await chrome.scripting.executeScript({
-            target: { tabId: tab.id, frameIds: [frame.frameId] },
-            func: runApplication,
-            args: [
-              {
-                details,
-                resume: applicant.resume,
-                workHistory: applicant.workHistory ?? [],
-                educationHistory: applicant.educationHistory ?? [],
-              },
-              submit,
-              frame.url,
-              {
-                answers,
-                continuing: step > 1,
-                employers: [details.employer, ...(applicant.workHistory ?? []).map((entry) => entry.employer)].filter(
-                  Boolean,
-                ),
-              },
-            ],
-          });
+          [{ result }] = await runInPage({ tabId: tab.id, frameIds: [frame.frameId] }, [
+            {
+              details,
+              resume: applicant.resume,
+              workHistory: applicant.workHistory ?? [],
+              educationHistory: applicant.educationHistory ?? [],
+            },
+            submit,
+            frame.url,
+            {
+              answers,
+              continuing: step > 1,
+              employers: [details.employer, ...(applicant.workHistory ?? []).map((entry) => entry.employer)].filter(
+                Boolean,
+              ),
+            },
+          ]);
         } catch (error) {
           // The page navigated while Alfred was running; try again on the new page.
           if (!patient) throw error;

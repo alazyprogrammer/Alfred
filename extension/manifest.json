@@ -6,5 +6,5 @@
   "permissions": ["activeTab", "scripting", "storage"],
   "optional_host_permissions": ["https://*/*"],
   "action": { "default_title": "Alfred", "default_popup": "popup.html" },
-  "options_ui": { "page": "profile.html", "open_in_tab": true }
+  "options_ui": { "page": "profile/profile.html", "open_in_tab": true }
 }

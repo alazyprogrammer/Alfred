@@ -20,7 +20,7 @@
     <button type="submit">Submit application</button>
   </form>
   <script type="module">
-    import { runApplication } from '../extension/application.js';
+    import { runApplication } from '../../extension/content/application.js';
     window.runTest = (details) => runApplication({ details: {
       firstName: 'Test', lastName: 'User', email: 'test@example.com', ...details,
     } }, false, location.href, { answers: [] });

@@ -1,6 +1,6 @@
 export async function readResume(data) {
-  const { getDocument, GlobalWorkerOptions } = await import('./vendor/pdfjs/build/pdf.min.mjs');
-  GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/build/pdf.worker.min.mjs', import.meta.url).href;
+  const { getDocument, GlobalWorkerOptions } = await import('../vendor/pdfjs/build/pdf.min.mjs');
+  GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/build/pdf.worker.min.mjs', import.meta.url).href;
   const task = getDocument({ data, isEvalSupported: false, useWasm: false, disableFontFace: true });
   const lines = [];
   const links = [];

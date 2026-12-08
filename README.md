@@ -22,9 +22,17 @@ The profile page has a **Job search** section for your target roles and companie
 
 Alfred keeps everything in this Chrome profile, and removing Alfred deletes it. On the profile page, **Back up everything** saves `alfred-backup-<date>.json` to your Downloads folder with your profile, résumé, screening answers, job search and applications. **Restore from backup** loads it again, for example after reinstalling Alfred or on another computer. The backup includes your contact details and résumé, so keep it private.
 
+## Development
+
+Run `npm install` once. The content script is written as modules in `extension/content` and `extension/shared` and bundled into `extension/dist/content.js`, which is committed so the `extension` folder loads as is.
+
+- `npm run build` rebuilds the bundle. Run it before reloading the extension (`npm run watch` rebuilds on save).
+- `npm test` runs the unit tests in `test/unit`.
+- `npm run check` runs Biome, the type check, the unit tests, and fails if the bundle is out of date.
+
 ## Test pages
 
-`test/multistep.html`, `test/singlepage.html` and `test/combobox.html` (Greenhouse-style dropdowns) are local practice forms. `test/extension-pages.html?page=profile` (or `?page=popup`) opens the extension's own pages with stand-in Chrome APIs. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/`. They import `extension/application.js` directly and do not send data anywhere.
+`test/pages/multistep.html`, `singlepage.html`, `combobox.html` (Greenhouse-style dropdowns), `common-questions.html`, `self-identification.html`, `embedded.html` and `workday.html` are local practice forms. `test/pages/extension-pages.html?page=profile` (or `?page=popup`) opens the extension's own pages with stand-in Chrome APIs. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/pages/`. They import `extension/content/application.js` directly and do not send data anywhere.
 
 ## Install locally
 

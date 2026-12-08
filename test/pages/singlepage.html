@@ -18,7 +18,7 @@
   </form>
   <p id="out" role="status"></p>
   <script type="module">
-    import { runApplication } from '../extension/application.js';
+    import { runApplication } from '../../extension/content/application.js';
     window.runTest = (submit, answers = []) => runApplication(
       { details: { firstName: 'Test', lastName: 'User', email: 'test@example.com', phone: '+15555550123', noticePeriod: '60 days' } },
       submit, location.href, { answers });

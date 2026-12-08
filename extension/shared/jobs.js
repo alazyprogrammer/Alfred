@@ -29,36 +29,6 @@ export function jobKey(url) {
   return origin + pathname.replace(/\/(apply|application)\/?$/i, '').replace(/\/+$/, '');
 }
 
-// Chrome injects this into the job page, so it must stay self-contained.
-export function readJobPage() {
-  const meta = (name) =>
-    document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.content?.trim() ?? '';
-  const text = (value) =>
-    String(value ?? '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  // Most career sites describe the job for search engines as a JobPosting with the hiring company's name.
-  let posting = {};
-  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
-    try {
-      const items = [JSON.parse(script.textContent)].flat().flatMap((item) => item?.['@graph'] ?? [item]);
-      const found = items.find((item) => [item?.['@type']].flat().includes('JobPosting'));
-      if (found) {
-        const org = [found.hiringOrganization].flat()[0];
-        posting = { company: text(typeof org === 'string' ? org : org?.name), role: text(found.title) };
-        break;
-      }
-    } catch {}
-  }
-  return {
-    title: text(meta('og:title') || document.title),
-    site: text(meta('og:site_name')),
-    heading: text(document.querySelector('h1')?.textContent),
-    postingCompany: posting.company ?? '',
-    postingRole: posting.role ?? '',
-  };
-}
-
 const jobBoards =
   /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|myworkdayjobs\.com|icims\.com)$/;
 // Site names and title parts that are not a company.

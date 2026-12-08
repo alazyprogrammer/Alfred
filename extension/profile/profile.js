@@ -1,5 +1,4 @@
-import { backupKeys, createBackup, describeBackup, readBackup } from './backup.js';
-import { buildExport, lines, statuses } from './jobs.js';
+import { buildExport, lines, statuses } from '../shared/jobs.js';
 import {
   isGitHubProfile,
   readResume,
@@ -7,7 +6,8 @@ import {
   suggestProfile,
   suggestSkills,
   suggestWorkHistory,
-} from './resume.js';
+} from '../shared/resume.js';
+import { backupKeys, createBackup, describeBackup, readBackup } from './backup.js';
 
 const sections = {
   Contact: [
