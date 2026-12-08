@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128">
+  <!-- Alfred logo: icon plus wordmark, for the README and store images -->
+  <image href="icon.svg" x="-8" y="0" width="128" height="128"/>
+  <text x="124" y="76" font-family="Georgia, 'Times New Roman', serif" font-size="58" font-weight="700" fill="#151a25" letter-spacing="1">Alfred</text>
+  <text x="127" y="104" font-family="'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#a87a1f" letter-spacing="4.5">AT YOUR SERVICE, ON EVERY APPLICATION</text>
+</svg>

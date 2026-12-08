@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- Store images. Serve the repository root (python3 -m http.server) and open /store/images.html?shot=1|2|3|tile|marquee. -->
+<html><head><meta charset="utf-8"><title>Alfred store images</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Helvetica Neue', Arial, sans-serif; }
+  .frame { width: 1280px; height: 800px; position: relative; overflow: hidden; display: flex;
+    background: radial-gradient(1200px 700px at 85% 10%, #2a3246 0%, #141925 55%, #0b0e15 100%); color: #f4efe3; }
+  .copy { width: 470px; padding: 92px 0 0 72px; position: relative; z-index: 2; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 64px; }
+  .brand img { width: 64px; margin: -8px; }
+  .brand span { font: 700 30px Georgia, serif; letter-spacing: .5px; }
+  h1 { font: 700 50px/1.12 Georgia, serif; margin: 0 0 24px; }
+  h1 em { font-style: normal; color: #e9bf5e; }
+  p { font-size: 21px; line-height: 1.5; color: #c9c4b8; margin: 0 0 14px; }
+  ul { list-style: none; padding: 0; margin: 30px 0 0; }
+  li { font-size: 19px; color: #e6e0d2; margin: 14px 0; padding-left: 30px; position: relative; }
+  li::before { content: ''; position: absolute; left: 0; top: 7px; width: 14px; height: 9px; border: 2.5px solid #e9bf5e; border-top: 0; border-right: 0; transform: rotate(-45deg); }
+  .stage { position: absolute; right: 56px; top: 64px; width: 720px; height: 672px; border-radius: 14px; overflow: hidden;
+    background: #fff; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(233,191,94,.35); }
+  .bar { height: 38px; background: #e8eaed; display: flex; align-items: center; gap: 7px; padding: 0 14px; }
+  .bar i { width: 11px; height: 11px; border-radius: 50%; background: #c8ccd1; }
+  .bar b { margin-left: 14px; flex: 1; height: 22px; border-radius: 11px; background: #fff; font: 400 12px/22px Arial; color: #5f6368; padding-left: 12px; }
+  .stage iframe { border: 0; width: 100%; height: calc(100% - 38px); }
+  .popup { position: absolute; right: 80px; top: 112px; width: 340px; height: 300px; border-radius: 10px; overflow: hidden; z-index: 3;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.12); background: #fff; }
+  .popup iframe { border: 0; width: 100%; height: 100%; }
+  .tile { width: 440px; height: 280px; display: flex; flex-direction: column; justify-content: center; padding: 0 34px;
+    background: radial-gradient(500px 300px at 90% 0%, #2a3246, #121722 60%, #0b0e15); color: #f4efe3; position: relative; overflow: hidden; }
+  .tile .brand { margin: 0 0 18px; } .tile .brand img { width: 84px; } .tile .brand span { font-size: 40px; }
+  .tile p { font-size: 18px; color: #d8d1c1; margin: 0; }
+  .marquee { width: 1400px; height: 560px; }
+</style></head>
+<body>
+<script type="module">
+  // Fake applicant data only.
+  const details = { firstName: 'Alex', lastName: 'Morgan', email: 'alex.morgan@example.com', phone: '+1 415 555 0134',
+    address2: 'Apt 5B', address1: '120 Market Street', city: 'San Francisco', region: 'California', postalCode: '94105', country: 'United States',
+    employer: 'Northwind Labs', title: 'Senior Software Engineer', jobLocation: 'San Francisco, USA', experience: '8',
+    linkedin: 'https://linkedin.com/in/alex-morgan-example', portfolio: 'https://alexmorgan.example.com',
+    workAuthorization: 'Yes', sponsorship: 'No', relocate: 'Yes', referralSource: 'LinkedIn', noticePeriod: '30 days',
+    skills: ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'AWS'] };
+  const applications = [
+    ['Globex', 'Staff Engineer, Platform', 'Submitted', '2026-12-06'],
+    ['Initech', 'Senior Backend Engineer', 'Interviewing', '2026-12-04'],
+    ['Acme Test', 'Senior Backend Engineer', 'Started', '2026-12-08'],
+    ['Umbrella Corp', 'Senior Software Engineer', 'Submitted', '2026-12-01'],
+  ].map(([company, role, status, date], i) => ({ key: 'job-' + i, url: 'https://jobs.example.com/' + i, company, role, status, date }));
+  localStorage.alfredTestStorage = JSON.stringify({ applicant: { details }, applications,
+    answers: [{ question: 'Why do you want to join us?', answer: 'I enjoy building reliable platforms that teams love to use.' }] });
+
+  const shot = new URLSearchParams(location.search).get('shot') ?? '1';
+  const brand = `<div class="brand"><img src="/assets/icon.svg"><span>Alfred</span></div>`;
+  const browser = (src, url) => `<div class="stage"><div class="bar"><i></i><i></i><i></i><b>${url}</b></div><iframe src="${src}"></iframe></div>`;
+  const shots = {
+    1: `<div class="frame"><div class="copy">${brand}<h1>Your job applications, <em>handled.</em></h1>
+        <p>Alfred fills in long application forms from your saved profile, one click per page.</p>
+        <ul><li>Workday and most career sites</li><li>Remembers your screening answers</li><li>Nothing is submitted without your click</li></ul></div>
+        ${browser('/test/pages/common-questions.html', 'job-boards.greenhouse.io/acme/jobs/123')}
+        <div class="popup"><iframe src="/test/pages/extension-pages.html?page=popup"></iframe></div></div>`,
+    2: `<div class="frame"><div class="copy">${brand}<h1>One profile. <em>Every application.</em></h1>
+        <p>Save your details once, or import them from your résumé.</p>
+        <ul><li>Work history, education and skills</li><li>Address split to fit any form</li><li>Stored only in your browser</li></ul></div>
+        ${browser('/test/pages/extension-pages.html?page=profile', 'Alfred · Applicant profile')}</div>`,
+    3: `<div class="frame"><div class="copy">${brand}<h1>Every application, <em>accounted for.</em></h1>
+        <p>Alfred keeps a log of the jobs you start and submit.</p>
+        <ul><li>Track status from started to offer</li><li>Export your job search</li><li>Back up and restore in one file</li></ul></div>
+        ${browser('/test/pages/extension-pages.html?page=profile#applications', 'Alfred · Applications')}</div>`,
+    tile: `<div class="tile">${brand}<p>Fills your job applications.<br>At your service.</p></div>`,
+    marquee: `<div class="frame marquee" style="width:1400px;height:560px"><div class="copy" style="padding-top:150px;width:700px">${brand}<h1>Your job applications, <em>handled.</em></h1><p>At your service, on every application.</p></div><img src="/assets/icon.svg" style="position:absolute;right:110px;top:50px;width:460px;filter:drop-shadow(0 30px 60px rgba(0,0,0,.6))"></div>`,
+  };
+  document.body.innerHTML = shots[shot];
+  if (shot === '1') {
+    const frame = document.querySelector('.stage iframe');
+    frame.addEventListener('load', () => setTimeout(() => frame.contentWindow.runTest?.(), 300));
+  }
+  if (shot === '3') {
+    const frame = document.querySelector('.stage iframe');
+    frame.addEventListener('load', () => setTimeout(() => frame.contentDocument.querySelector('#applications')?.scrollIntoView(), 800));
+  }
+</script>
+</body></html>

@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="Alfred" width="360">
+
 # Alfred for Chrome
 
 Alfred saves your résumé, contact and address details, recent work, and job preferences. Open an employer’s application form, then click Alfred in the Chrome toolbar. **Fill application** enters saved values in recognized empty fields. **Fill and submit** also clicks the employer’s submit button when Alfred recognizes a single compatible form and its required fields pass validation.
@@ -29,6 +31,12 @@ Run `npm install` once. The content script is written as modules in `extension/c
 - `npm run build` rebuilds the bundle. Run it before reloading the extension (`npm run watch` rebuilds on save).
 - `npm test` runs the unit tests in `test/unit`.
 - `npm run check` runs Biome, the type check, the unit tests, and fails if the bundle is out of date.
+
+## Chrome Web Store
+
+- `npm run package` checks the bundle and writes `dist/alfred-<version>.zip` for upload. Raise `version` in `extension/manifest.json` for every upload.
+- `store/listing.md` has the listing text, permission justifications and privacy answers. `PRIVACY.md` is the privacy policy.
+- `assets/` holds the icon and logo sources: `icon.svg` (48 and 128 px), `icon-small.svg` (32 px) and `icon-16.svg` (16 px). Store images in `store/` are made from `store/images.html` with fake data.
 
 ## Test pages
 

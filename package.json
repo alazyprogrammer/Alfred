@@ -9,7 +9,8 @@
     "lint": "biome check .",
     "typecheck": "tsc --noEmit -p jsconfig.json",
     "test": "node --test test/unit/",
-    "check": "biome check . && tsc --noEmit -p jsconfig.json && node --test test/unit/ && node scripts/build.js --verify"
+    "check": "biome check . && tsc --noEmit -p jsconfig.json && node --test test/unit/ && node scripts/build.js --verify",
+    "package": "node scripts/package.js"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

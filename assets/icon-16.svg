@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- 16px: pixel-aligned case, shirt front and a wide bow tie -->
+  <rect width="16" height="16" rx="3.5" fill="#151a25"/>
+  <path d="M6 5V3.5h4V5" fill="none" stroke="#e6b955" stroke-width="1.2"/>
+  <rect x="1.6" y="5.1" width="12.8" height="8.8" rx="1.6" fill="#262d3d" stroke="#e6b955" stroke-width="1.2"/>
+  <path d="M6 5.7h4L8 11.6z" fill="#f6f1e4"/>
+  <path d="M4.8 5.9 8 7.1l3.2-1.2v2.6L8 7.4 4.8 8.5z" fill="#f0c25c"/>
+</svg>

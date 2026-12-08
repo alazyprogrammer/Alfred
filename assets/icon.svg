@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Alfred: a briefcase wearing a butler's tuxedo. Midnight tile, gold trim. -->
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22293a"/>
+      <stop offset="1" stop-color="#0c1018"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3d07a"/>
+      <stop offset="1" stop-color="#c8962e"/>
+    </linearGradient>
+    <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3446"/>
+      <stop offset="1" stop-color="#171c28"/>
+    </linearGradient>
+  </defs>
+  <!-- 96px artwork inside 16px transparent padding, as the Chrome Web Store asks -->
+  <rect x="16" y="16" width="96" height="96" rx="24" fill="url(#night)"/>
+  <rect x="17" y="17" width="94" height="94" rx="23" fill="none" stroke="url(#gold)" stroke-opacity=".55" stroke-width="2"/>
+  <!-- handle -->
+  <path d="M52 47v-6a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v6" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/>
+  <!-- case, dressed as a tuxedo -->
+  <rect x="29" y="46" width="70" height="52" rx="9" fill="url(#suit)" stroke="url(#gold)" stroke-width="3"/>
+  <path d="M50 47.5h28L64 86z" fill="#f6f1e4"/>
+  <path d="M50 47.5 64 86 56 62z M78 47.5 64 86 72 62z" fill="#0f131c" fill-opacity=".9"/>
+  <!-- bow tie and studs -->
+  <path d="M52 52.5c0-2 2-3.2 3.8-2.3L62 53.5v5l-6.2 3.3c-1.8.9-3.8-.3-3.8-2.3z" fill="url(#gold)"/>
+  <path d="M76 52.5c0-2-2-3.2-3.8-2.3L66 53.5v5l6.2 3.3c1.8.9 3.8-.3 3.8-2.3z" fill="url(#gold)"/>
+  <rect x="60.5" y="52" width="7" height="8" rx="2.2" fill="#e2b04a"/>
+  <circle cx="64" cy="67" r="1.8" fill="#1a1f2b"/>
+  <circle cx="64" cy="74" r="1.8" fill="#1a1f2b"/>
+</svg>
