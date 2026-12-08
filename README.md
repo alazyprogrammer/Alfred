@@ -53,3 +53,7 @@ XPath results from the Chrome DevTools Elements search:
 At the time of the investigation, Alfred looked for a native form or a container around a final application button. Those signals were missing on this step.
 
 Starting in 0.3.14, Alfred scopes autofill to the active application dialog and matches fields by label and type. If a country code selector provides a match for the saved international phone number, Alfred can fill the dialing code and local number separately. Review the filled fields, use the site's **Next** or **Review** button, then run **Fill application** again on the new step. Submit from the employer's final review screen. A disposable Chrome test verified this flow across contact, résumé, and final review steps. Later steps on the live project44 listing still need verification.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
