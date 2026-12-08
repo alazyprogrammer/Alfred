@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · Globex - Senior Software Engineer</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 760px; }
+    .application-question { list-style: none; margin: 16px 0; }
+    .application-label { font-weight: 600; } .description { font-weight: 400; margin: 0; }
+    ul[data-qa] { padding: 0; } ul[data-qa] li { list-style: none; }
+  </style>
+</head>
+<body>
+  <h1>Lever-style application</h1>
+  <p>Mirrors the structure of a Lever application form: custom questions keep their text in a
+    <code>div.application-label</code>, not in a label. Nothing is sent anywhere.</p>
+  <form id="application-form" onsubmit="event.preventDefault()">
+    <ul>
+      <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div>
+        <div class="application-field"><input type="text" name="name" required></div></label></li>
+      <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div>
+        <div class="application-field"><input type="email" name="email" required></div></label></li>
+      <li class="application-question"><label><div class="application-label">Current company</div>
+        <div class="application-field"><input type="text" name="org"></div></label></li>
+      <li class="application-question"><label><div class="application-label">LinkedIn URL</div>
+        <div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+    </ul>
+    <h3>India SWE application questions</h3>
+    <ul>
+      <li class="application-question custom-question"><div><div class="application-label full-width text"><div class="text">What is your current organization?</div></div>
+        <div class="application-field full-width"><input class="card-field-input" type="text" name="cards[c][field0]" placeholder="Type your response"></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width text"><div class="text">What are your Total Compensation Expectations (Total Cost to Company) in LPA?</div></div>
+        <div class="application-field full-width"><input class="card-field-input" type="text" name="cards[c][field1]" placeholder="Type your response"></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Working Model Preference</div></div>
+        <div class="application-field full-width"><ul data-qa="multiple-choice">
+          <li><label><input type="radio" name="cards[c][field2]" value="a"><span class="application-answer-alternative">Residing in Bangalore and willing to work in a hybrid mode</span></label></li>
+          <li><label><input type="radio" name="cards[c][field2]" value="b"><span class="application-answer-alternative">Residing outside Bangalore but willing to relocate yourself and work in a hybrid mode</span></label></li>
+          <li><label><input type="radio" name="cards[c][field2]" value="c"><span class="application-answer-alternative">Remote Opportunities only</span></label></li>
+        </ul></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">Total Work Experience (Excluding Internship)</div></div>
+        <div class="application-field full-width"><div class="application-dropdown"><select name="cards[c][field3]">
+          <option value="">Select...</option><option>2-4 years</option><option>4-6 years</option><option>6-10 years</option><option>10 + years</option></select></div></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">Notice Period (In Days)</div></div>
+        <div class="application-field full-width"><div class="application-dropdown"><select name="cards[c][field4]">
+          <option value="">Select...</option><option>Immediate Joiner</option><option>1-15 days</option><option>16-30 days</option><option>31-45 days</option><option>46-60 days</option><option>More than 60 days</option></select></div></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">Primary skillset</div></div>
+        <div class="application-field full-width"><div class="application-dropdown"><select name="cards[c][field5]">
+          <option value="">Select...</option><option>Fullstack</option><option>Frontend</option><option>Backend</option></select></div></div></div></li>
+      <li class="application-question custom-question"><div><div class="application-label full-width text"><div class="text">How did you hear about this job?</div></div>
+        <div class="application-field full-width"><input class="card-field-input" type="text" name="cards[c][field6]" placeholder="Type your response"></div></div></li>
+    </ul>
+    <h3>Demographic survey</h3>
+    <ul>
+      <li class="application-question"><div class="application-label full-width multiple-select"><div class="text">I identify my ethnicity as</div><p class="description">Select all that apply</p></div>
+        <div class="application-field full-width"><ul data-qa="checkboxes">
+          <li><label><input type="checkbox" name="survey[field0]" value="White / Caucasian">White / Caucasian</label></li>
+          <li><label><input type="checkbox" name="survey[field0]" value="Black or African American">Black or African American</label></li>
+          <li><label><input type="checkbox" name="survey[field0]" value="Asian">Asian</label></li>
+          <li><label><input type="checkbox" name="survey[field0]" value="Some other race, ethnicity, or origin">Some other race, ethnicity, or origin</label></li>
+        </ul></div></li>
+      <li class="application-question"><div class="application-label full-width multiple-choice"><div class="text">What gender do you identify as?</div></div>
+        <div class="application-field full-width"><ul data-qa="multiple-choice">
+          <li><label><input type="radio" name="survey[field1]" value="Female">Female</label></li>
+          <li><label><input type="radio" name="survey[field1]" value="Male">Male</label></li>
+          <li><label><input type="radio" name="survey[field1]" value="Non-binary">Non-binary</label></li>
+          <li><label><input type="radio" name="survey[field1]" value="Choose not to Answer">Choose not to Answer</label></li>
+        </ul></div></li>
+    </ul>
+    <label><input type="checkbox" name="consent"> I agree to the privacy policy</label>
+    <button type="submit">Submit application</button>
+  </form>
+  <script type="module">
+    import { runApplication } from '../../extension/content/application.js';
+    window.runTest = (answers = [], details = {}) => runApplication({ details: {
+      firstName: 'Test', lastName: 'User', email: 'test@example.com', city: 'Bengaluru', employer: 'Walmart',
+      salary: '7000000', experience: '7', noticePeriod: '60 days', workMode: ['Hybrid'], referralSource: 'LinkedIn',
+      linkedin: 'https://linkedin.com/in/test', ethnicity: 'Indian', gender: 'Male', ...details,
+    } }, false, location.href, { answers, employers: ['Walmart'] });
+    window.state = () => ({
+      text: [...document.querySelectorAll('input.card-field-input, input[name=org], input[name=name]')].map((input) => input.value),
+      radios: [...document.querySelectorAll('input[type=radio]:checked')].map((radio) => radio.closest('label').textContent.trim()),
+      selects: [...document.querySelectorAll('select')].map((select) => select.value),
+      ethnicity: [...document.querySelectorAll('input[name="survey[field0]"]:checked')].map((box) => box.value),
+      consent: document.querySelector('[name=consent]').checked,
+      highlighted: [...document.querySelectorAll('[data-alfred-question]')].map((node) => node.getAttribute('data-alfred-question')),
+    });
+  </script>
+</body>
+</html>

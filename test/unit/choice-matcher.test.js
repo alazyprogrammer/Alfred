@@ -51,3 +51,57 @@ test('degrees match their level, only for saved degrees', () => {
   assert.equal(pickChoice(options, 'M.Tech', texts), "Master's Degree");
   assert.equal(createChoiceMatcher({}).pickChoice(options, 'B.Tech', texts), undefined);
 });
+
+test('amounts match salary ranges, with separators and lakhs', async () => {
+  const { amount, inRange, pickOne } = await import('../../extension/shared/choice-matcher.js');
+  assert.equal(amount('70 LPA'), 7000000);
+  assert.equal(amount('7,000,000'), 7000000);
+  assert.equal(amount('1.2 Cr'), 12000000);
+  assert.equal(amount('Negotiable'), undefined);
+  assert.ok(inRange('7,000,000 - 8,000,000 INR', '75 lakhs'));
+  assert.ok(inRange('Over 9,000,000 INR', '95 LPA'));
+  assert.ok(inRange('Up to 1,000,000 INR', '900000'));
+  const options = ['6,000,000 - 7,000,000 INR', '7,000,000 - 8,000,000 INR', 'Over 9,000,000 INR'];
+  assert.equal(
+    pickOne(options, '7000000', (text) => [text]),
+    '7,000,000 - 8,000,000 INR',
+  );
+  assert.equal(
+    pickOne(options, '65 LPA', (text) => [text]),
+    '6,000,000 - 7,000,000 INR',
+  );
+  assert.equal(
+    pickOne(['0-2 years', '3-5 years', '6-8 years'], '7', (text) => [text]),
+    '6-8 years',
+  );
+});
+
+test('notice periods match options in other units', async () => {
+  const { pickOne } = await import('../../extension/shared/choice-matcher.js');
+  const options = ['Available immediately', '1-2 weeks', '3-4 weeks', '5+ weeks'];
+  const pick = (answer) => pickOne(options, answer, (text) => [text]);
+  assert.equal(pick('60 days'), '5+ weeks');
+  assert.equal(pick('30 days'), '3-4 weeks');
+  assert.equal(pick('15 days'), '1-2 weeks');
+  assert.equal(pick('Immediate joinee'), 'Available immediately');
+  assert.equal(pick('Serving notice'), undefined);
+});
+
+test('dropdowns of day and year ranges', async () => {
+  const { pickOne } = await import('../../extension/shared/choice-matcher.js');
+  const notice = ['Immediate Joiner', '1-15 days', '16-30 days', '31-45 days', '46-60 days', 'More than 60 days'];
+  const pickNotice = (answer) => pickOne(notice, answer, (text) => [text]);
+  assert.equal(pickNotice('60 days'), '46-60 days');
+  assert.equal(pickNotice('90 days'), 'More than 60 days');
+  assert.equal(pickNotice('30 days'), '16-30 days');
+  assert.equal(pickNotice('Immediate joinee'), 'Immediate Joiner');
+  const years = ['2-4 years', '4-6 years', '6-10 years', '10 + years'];
+  assert.equal(
+    pickOne(years, '7', (text) => [text]),
+    '6-10 years',
+  );
+  assert.equal(
+    pickOne(years, '12', (text) => [text]),
+    '10 + years',
+  );
+});

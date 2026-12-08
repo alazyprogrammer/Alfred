@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · Globex Careers</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 760px; }
+    .field { margin: 14px 0; } label { display: block; font-weight: 600; }
+    .cx-select-pills-container { list-style: none; padding: 0; display: flex; gap: 8px; }
+    [role=radio][aria-checked=true] { background: #222; color: #fff; }
+    [role=listbox] { position: absolute; background: #fff; border: 1px solid #999; list-style: none; margin: 0; padding: 0; }
+  </style>
+</head>
+<body>
+  <h1>Oracle-style application</h1>
+  <p>Mirrors an Oracle Recruiting Cloud form: the email is locked to the sign-in, the country code is a search box
+    labelled "Phone Number", and Yes/No questions are buttons with role="radio". Nothing is sent anywhere.</p>
+  <form onsubmit="event.preventDefault()">
+    <div class="field"><label for="lastName-1">Last Name *</label><input id="lastName-1" name="lastName" type="text" required></div>
+    <div class="field"><label for="firstName-2">First Name *</label><input id="firstName-2" name="firstName" type="text" required></div>
+    <div class="field"><label for="email-3">Email Address</label><input id="email-3" name="email" type="email" readonly value="test@example.com">
+      <button type="button" aria-label="Edit email address">Edit</button></div>
+    <div class="field" data-combobox="code"><label for="phoneNumber-4">Phone Number</label>
+      <input id="phoneNumber-4" name="phoneNumber" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" value="+91">
+      <input type="tel" aria-label="Phone Number" required></div>
+    <div class="field"><ul role="radiogroup" class="cx-select-pills-container" aria-label="Will you now or in the future require our sponsorship or immigration support to work for Globex in this country?">
+      <li><button type="button" role="radio" aria-checked="false">Yes</button></li><li><button type="button" role="radio" aria-checked="false">No</button></li></ul></div>
+    <div class="field"><ul role="radiogroup" class="cx-select-pills-container" aria-label="Can we keep your application for 12 months and reach out if we find roles that fit your skills and experience?">
+      <li><button type="button" role="radio" aria-checked="false">Yes</button></li><li><button type="button" role="radio" aria-checked="false">No</button></li></ul></div>
+    <div class="field"><ul role="radiogroup" class="cx-select-pills-container" aria-label="Have you ever been employed by Globex?">
+      <li><button type="button" role="radio" aria-checked="false">Yes</button></li><li><button type="button" role="radio" aria-checked="false">No</button></li></ul></div>
+    <div class="field" data-combobox="subsidiary"><label for="sub-5">Are you currently employed by one of Globex's Subsidiaries? *</label>
+      <input id="sub-5" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-required="true"></div>
+    <div class="field" data-combobox="gender"><label for="gender-6">Gender</label>
+      <input id="gender-6" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"></div>
+    <div class="apply-flow-block__form-list"><h3>Experience *</h3>
+      <div class="standard-apply-flow-profile-item" id="experience"><ul class="tiles"></ul>
+        <button type="button" class="button apply-flow-profile-item-tile__new-tile">Add Experience</button></div></div>
+    <button type="button">Next</button>
+  </form>
+  <template id="editor">
+    <div class="profile-item-content--form">
+      <div class="field"><label>Employer Name *</label><input name="employerName" type="text"></div>
+      <div class="field"><label>Job Title *</label><input name="jobTitle" type="text"></div>
+      <div class="field">Start Date <span data-combobox="month"><input name="startDate" class="cx-select-input" role="combobox"></span>
+        <span data-combobox="year"><input name="startDate" class="cx-select-input" role="combobox"></span></div>
+      <div class="field">End Date <span data-combobox="month"><input name="endDate" class="cx-select-input" role="combobox"></span>
+        <span data-combobox="year"><input name="endDate" class="cx-select-input" role="combobox"></span></div>
+      <div class="field"><label><input type="checkbox" id="af-checkbox-currentJobFlag-47"> Current Job</label></div>
+      <div class="field" data-combobox="country"><label>Employer Country</label><input name="countryCode" class="cx-select-input" role="combobox"></div>
+      <div class="field"><label>Employer City</label><input name="employerCity" type="text"></div>
+      <div class="field"><label>Responsibilities</label><textarea name="responsibilities"></textarea></div>
+      <button type="button" class="button app-dialog__footer-button">Cancel</button>
+      <button type="button" class="button app-dialog__footer-button">Add Experience</button>
+    </div>
+  </template>
+  <script type="module">
+    import { runApplication } from '../../extension/content/application.js';
+    for (const group of document.querySelectorAll('[role=radiogroup]')) {
+      for (const button of group.querySelectorAll('[role=radio]')) {
+        button.addEventListener('click', () => {
+          for (const other of group.querySelectorAll('[role=radio]')) other.setAttribute('aria-checked', String(other === button));
+        });
+      }
+    }
+    const choices = {
+      code: ['+1', '+44', '+91'], subsidiary: ['No', 'Yes - Initech', 'Yes - Hooli'], gender: ['Female', 'Male', 'Prefer not to say'],
+      month: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+      year: Array.from({ length: 30 }, (_, index) => String(2026 - index)), country: ['India', 'United States', 'United Kingdom'],
+    };
+    let uid = 0;
+    const wire = (entry) => {
+      const input = entry.querySelector('[role=combobox]');
+      let list;
+      const close = () => { list?.remove(); list = undefined; input.setAttribute('aria-expanded', 'false'); };
+      const open = () => {
+        close();
+        const typed = input.value.trim().toLowerCase();
+        list = document.createElement('ul');
+        list.setAttribute('role', 'listbox');
+        list.id = `${input.id}-listbox-${++uid}`;
+        for (const text of choices[entry.dataset.combobox].filter((item) => item.toLowerCase().includes(typed))) {
+          const option = document.createElement('li');
+          option.setAttribute('role', 'option');
+          option.textContent = text;
+          option.addEventListener('click', () => { input.value = text; entry.dataset.chosen = text; close(); });
+          list.append(option);
+        }
+        document.body.append(list);
+        input.setAttribute('aria-controls', list.id);
+        input.setAttribute('aria-expanded', 'true');
+      };
+      input.addEventListener('keydown', (event) => { if (event.key === 'ArrowDown') open(); if (event.key === 'Escape') close(); });
+      input.addEventListener('input', () => { delete entry.dataset.chosen; setTimeout(open, 50); });
+    };
+    document.querySelectorAll('[data-combobox]').forEach(wire);
+    // Oracle's experience list: Add Experience opens an editor; its own Add Experience saves it as a tile.
+    window.savedExperience = [];
+    const experience = document.querySelector('#experience');
+    experience.querySelector('.apply-flow-profile-item-tile__new-tile').addEventListener('click', () => {
+      if (experience.querySelector('[name=employerName]')) return;
+      const editor = document.querySelector('#editor').content.firstElementChild.cloneNode(true);
+      editor.querySelectorAll('[data-combobox]').forEach(wire);
+      const [cancel, save] = editor.querySelectorAll('.app-dialog__footer-button');
+      cancel.addEventListener('click', () => editor.remove());
+      save.addEventListener('click', () => {
+        const value = (selector) => editor.querySelector(selector).value;
+        const item = {
+          employer: value('[name=employerName]'), title: value('[name=jobTitle]'),
+          start: [...editor.querySelectorAll('[name=startDate]')].map((field) => field.value).join(' '),
+          end: [...editor.querySelectorAll('[name=endDate]')].map((field) => field.value).join(' '),
+          current: editor.querySelector('[type=checkbox]').checked,
+          country: value('[name=countryCode]'), city: value('[name=employerCity]'), description: value('[name=responsibilities]'),
+        };
+        if (!item.employer || !item.title) return;
+        window.savedExperience.push(item);
+        const tile = document.createElement('li');
+        tile.className = 'apply-flow-profile-item-tile';
+        tile.textContent = `${item.title} · ${item.employer}`;
+        experience.querySelector('.tiles').append(tile);
+        editor.remove();
+      });
+      experience.append(editor);
+    });
+    window.runTest = (answers = [], details = {}, workHistory = []) => runApplication({ details: {
+      firstName: 'Test', lastName: 'User', email: 'test@example.com', phone: '+91-9876543210', sponsorship: 'No',
+      employer: 'Walmart', gender: 'Male', title: 'Software Engineer', jobLocation: 'Bengaluru, India',
+      jobStartMonth: '2021-03', currentJob: true, jobDescription: 'Built backend services.', ...details,
+    }, workHistory }, false, location.href, { answers, employers: ['Walmart', 'Amazon'] });
+    window.state = () => ({
+      names: [document.querySelector('[name=firstName]').value, document.querySelector('[name=lastName]').value],
+      code: document.querySelector('[name=phoneNumber]').value,
+      phone: document.querySelector('[type=tel]').value,
+      pills: [...document.querySelectorAll('[role=radiogroup]')].map((group) => group.querySelector('[aria-checked=true]')?.textContent ?? ''),
+      subsidiary: document.querySelector('#sub-5').value,
+      gender: document.querySelector('#gender-6').value,
+      highlighted: [...document.querySelectorAll('[data-alfred-question]')].map((node) => node.getAttribute('data-alfred-question')),
+    });
+  </script>
+</body>
+</html>

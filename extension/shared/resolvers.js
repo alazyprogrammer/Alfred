@@ -1,7 +1,7 @@
 // @ts-check
 // Find the answer to a question: a saved answer to the same question wins, then the common-question rules,
 // then a close saved match.
-import { intentAnswer } from './intents.js';
+import { consentQuestion, intentAnswer } from './intents.js';
 import { normalize, tokens } from './normalize.js';
 
 /** @typedef {{ question: string, answer: string }} SavedAnswer */
@@ -14,7 +14,8 @@ export function createAnswerer({ intents, savedAnswers }) {
   /** @param {string} question */
   function findAnswer(question) {
     const wanted = normalize(question);
-    if (!wanted) return undefined;
+    // Consent questions are the applicant's to accept, never answered from memory.
+    if (!wanted || consentQuestion.test(wanted)) return undefined;
     const exact = savedAnswers.find((entry) => normalize(entry.question) === wanted);
     if (exact) return exact.answer;
     const intent = intentAnswer(intents, question);

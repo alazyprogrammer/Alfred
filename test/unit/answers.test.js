@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createIntents, disclosure, intentAnswer } from '../../extension/shared/intents.js';
+import { consentQuestion, createIntents, disclosure, intentAnswer } from '../../extension/shared/intents.js';
 import { createAnswerer } from '../../extension/shared/resolvers.js';
 
 const details = {
@@ -62,4 +62,48 @@ test('saved answers win, then intents, then close matches', () => {
   assert.equal(findAnswer('Favourite colour'), undefined);
   savedAnswers.push({ question: 'Favourite colour', answer: 'Blue' });
   assert.equal(findAnswer('Favourite colour'), 'Blue');
+});
+
+test('referral wording with "first" and notice questions', () => {
+  assert.equal(ask('How did you first hear about SurveyMonkey?'), 'LinkedIn');
+  const serving = (noticePeriod) =>
+    intentAnswer(
+      createIntents({ details: { noticePeriod } }),
+      'If you are currently employed, are you serving your notice period?',
+    );
+  assert.equal(serving('60 days'), 'No');
+  assert.equal(serving('Serving notice'), 'Yes');
+  assert.equal(serving(undefined), undefined);
+});
+
+test('consent questions are never answered, even from saved answers', () => {
+  const statement = 'Please review this and acknowledge your acceptance of its content by selecting Yes below.';
+  assert.ok(consentQuestion.test(statement.toLowerCase()));
+  assert.ok(consentQuestion.test('i undertake that the information provided by me is true and accurate'));
+  assert.ok(!consentQuestion.test('are you willing to relocate'));
+  assert.ok(!consentQuestion.test('this opportunity is hybrid are you willing to do this'));
+  const { findAnswer } = createAnswerer({
+    intents,
+    savedAnswers: [{ question: 'I acknowledge the privacy notice', answer: 'Yes' }],
+  });
+  assert.equal(findAnswer('I acknowledge the privacy notice'), undefined);
+});
+
+test('full-question labels map to profile fields', async () => {
+  const { labelPatterns } = await import('../../extension/shared/label-patterns.js');
+  const { normalize } = await import('../../extension/shared/normalize.js');
+  const keyOf = (label) => labelPatterns.find(([, pattern]) => pattern.test(normalize(label)))?.[0];
+  assert.equal(keyOf('What is your current organization?'), 'employer');
+  assert.equal(keyOf('What are your Total Compensation Expectations (Total Cost to Company) in LPA?'), 'salary');
+  assert.equal(keyOf('Total Work Experience (Excluding Internship)'), 'experience');
+  assert.equal(keyOf('Total experience in Java'), undefined);
+  assert.equal(keyOf('Notice Period (In Days)'), 'noticePeriod');
+  assert.equal(keyOf('Working Model Preference'), 'workMode');
+});
+
+test('keeping an application on file is consent', () => {
+  const ask = (text) => consentQuestion.test(text);
+  assert.ok(ask('can we keep your application for 12 months and reach out if we find roles that fit your skills'));
+  assert.ok(!ask('are you open to being considered for other roles'));
+  assert.ok(!ask('have you ever been employed by uber'));
 });

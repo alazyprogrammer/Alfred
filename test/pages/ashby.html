@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · Senior Software Engineer @ Globex</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 760px; }
+    .ashby-application-form-field-entry { margin: 18px 0; }
+    label { display: block; font-weight: 600; }
+    ._required_x::after { content: '*'; color: #c00; }
+    input[type=text], input[type=email], input:not([type]) { width: 100%; padding: 6px; }
+    .yesno button { padding: 6px 18px; } .yesno button[aria-pressed=true] { background: #1f6f43; color: #fff; }
+    .yesno input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    [role=listbox] { position: absolute; background: #fff; border: 1px solid #999; list-style: none; margin: 0; padding: 0; }
+    [role=option] { padding: 4px 8px; cursor: pointer; }
+    .option-label { font-weight: 400; display: inline; }
+  </style>
+</head>
+<body>
+  <h1>Ashby-style application</h1>
+  <p>Mirrors the structure of an Ashby application form (labels that point at groups, Yes/No toggle buttons,
+    search comboboxes in a portal). Nothing is sent anywhere.</p>
+  <form id="application" onsubmit="event.preventDefault()">
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="_systemfield_name">Name</label>
+      <input id="_systemfield_name" name="_systemfield_name" type="text" placeholder="Type here...">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="_systemfield_email">Email</label>
+      <input id="_systemfield_email" name="_systemfield_email" type="email" placeholder="hello@example.com...">
+    </div>
+    <div class="ashby-application-form-field-entry" data-combobox="city">
+      <label class="_required_x" for="_systemfield_location">In which city are you located?</label>
+      <div><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" placeholder="Start typing..."></div>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="q-relocate">If you are not located in Bengaluru, are you willing to relocate for this opportunity?</label>
+      <div>
+        <span><input type="radio" id="r1" name="relocate" value="Yes"><label class="option-label" for="r1">Yes</label></span>
+        <span><input type="radio" id="r2" name="relocate" value="No"><label class="option-label" for="r2">No</label></span>
+        <span><input type="radio" id="r3" name="relocate" value="I live in Bengaluru"><label class="option-label" for="r3">I live in Bengaluru</label></span>
+      </div>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="hybrid">This opportunity is hybrid and requires you to work in the office at least 3 days per week. Are you willing to do this?</label>
+      <div class="yesno"><button aria-pressed="false" data-option="yes">Yes</button><button aria-pressed="false" data-option="no">No</button><input type="checkbox" tabindex="-1" name="hybrid"></div>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="q-notice">What is your notice period?</label>
+      <div>
+        <span><input type="radio" id="n1" name="notice" value="a"><label class="option-label" for="n1">Available immediately</label></span>
+        <span><input type="radio" id="n2" name="notice" value="b"><label class="option-label" for="n2">1-2 weeks</label></span>
+        <span><input type="radio" id="n3" name="notice" value="c"><label class="option-label" for="n3">3-4 weeks</label></span>
+        <span><input type="radio" id="n4" name="notice" value="d"><label class="option-label" for="n4">5+ weeks</label></span>
+      </div>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="serving">If you are currently employed, are you serving your notice period?</label>
+      <div class="yesno"><button aria-pressed="false" data-option="yes">Yes</button><button aria-pressed="false" data-option="no">No</button><input type="checkbox" tabindex="-1" name="serving"></div>
+    </div>
+    <div class="ashby-application-form-field-entry" data-combobox="salary">
+      <label class="_required_x" for="salary">What are your fixed salary expectations?</label>
+      <div><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" placeholder="Start typing..."></div>
+    </div>
+    <div class="ashby-application-form-field-entry" data-combobox="referral">
+      <label class="_required_x" for="referral">How did you first hear about Globex?</label>
+      <div><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" placeholder="Start typing..."></div>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="company">Most recent company</label>
+      <input id="company" name="company" type="text" placeholder="Type here...">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="linkedin">LinkedIn Profile URL</label>
+      <input id="linkedin" name="linkedin" type="text" placeholder="Type here...">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="website">Website URL</label>
+      <input id="website" name="website" type="text" placeholder="Type here...">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_required_x" for="privacy">Before submitting your application please review the below:</label>
+      <p>Please review our Applicant Privacy Notice and acknowledge your acceptance of its content by selecting 'Yes' below.</p>
+      <div class="yesno"><button aria-pressed="false" data-option="yes">Yes</button><button aria-pressed="false" data-option="no">No</button><input type="checkbox" tabindex="-1" name="privacy"></div>
+    </div>
+    <button type="submit">Submit Application</button>
+  </form>
+  <script type="module">
+    import { runApplication } from '../../extension/content/application.js';
+
+    // Yes/No toggles: one pressed button per group.
+    for (const group of document.querySelectorAll('.yesno')) {
+      for (const button of group.querySelectorAll('button')) {
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
+          group.querySelector('input').checked = button.dataset.option === 'yes';
+        });
+      }
+    }
+
+    // Search comboboxes: the list opens on ArrowDown or typing, in a portal at the end of <body>.
+    const choices = {
+      city: ['Bengaluru, Karnataka, India', 'Bengalla, New South Wales, Australia', 'Mumbai, Maharashtra, India'],
+      salary: ['Up to 1,000,000 INR', '1,000,000 - 2,000,000 INR', '6,000,000 - 7,000,000 INR', '7,000,000 - 8,000,000 INR', 'Over 9,000,000 INR'],
+      referral: ['Blog Post or Other Social Media', 'Glassdoor', 'Indeed', 'LinkedIn', 'Other', 'Recruiter'],
+    };
+    let uid = 0;
+    for (const entry of document.querySelectorAll('[data-combobox]')) {
+      const input = entry.querySelector('input');
+      const all = choices[entry.dataset.combobox];
+      let list;
+      const close = () => { list?.remove(); list = undefined; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-controls'); };
+      const open = () => {
+        const typed = input.value.trim().toLowerCase();
+        // City search needs text; the others list everything.
+        const shown = entry.dataset.combobox === 'city' && !typed ? [] : all.filter((item) => item.toLowerCase().includes(typed));
+        close();
+        list = document.createElement('ul');
+        list.setAttribute('role', 'listbox');
+        list.id = `listbox-${++uid}`;
+        for (const text of shown) {
+          const option = document.createElement('li');
+          option.setAttribute('role', 'option');
+          option.textContent = text;
+          option.addEventListener('click', () => { input.value = text; entry.dataset.chosen = text; close(); });
+          list.append(option);
+        }
+        document.body.append(list);
+        input.setAttribute('aria-expanded', 'true');
+        input.setAttribute('aria-controls', list.id);
+      };
+      input.addEventListener('keydown', (event) => { if (event.key === 'ArrowDown') open(); if (event.key === 'Escape') close(); });
+      input.addEventListener('input', () => { delete entry.dataset.chosen; setTimeout(open, 100); });
+      // Like Ashby, text that was not chosen from the list is cleared when the box loses focus.
+      input.addEventListener('blur', () => setTimeout(() => { if (!entry.dataset.chosen) input.value = ''; close(); }, 200));
+    }
+
+    window.runTest = (answers = [], details = {}) => runApplication({ details: {
+      firstName: 'Test', lastName: 'User', email: 'test@example.com', city: 'Bengaluru', relocate: 'Yes',
+      workMode: ['Hybrid'], noticePeriod: '60 days', salary: '75 LPA', referralSource: 'LinkedIn',
+      employer: 'Walmart', linkedin: 'https://linkedin.com/in/test', portfolio: 'https://example.com', ...details,
+    } }, false, location.href, { answers, employers: ['Walmart'] });
+    window.state = () => ({
+      city: document.querySelectorAll('[role=combobox]')[0].value,
+      relocate: document.querySelector('[name=relocate]:checked')?.value,
+      notice: document.querySelector('[name=notice]:checked')?.nextElementSibling.textContent,
+      toggles: [...document.querySelectorAll('.yesno')].map((group) => group.querySelector('[aria-pressed=true]')?.textContent ?? ''),
+      salary: document.querySelectorAll('[role=combobox]')[1].value,
+      referral: document.querySelectorAll('[role=combobox]')[2].value,
+      website: document.querySelector('#website').value,
+      highlighted: [...document.querySelectorAll('[data-alfred-question]')].map((node) => node.getAttribute('data-alfred-question')),
+    });
+  </script>
+</body>
+</html>

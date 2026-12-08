@@ -69,10 +69,10 @@
     skills: "skills|technical skills|relevant skills",
     linkedin: "linkedin|linked in|linkedin url|linkedin profile|linkedin profile url",
     github: "github|git hub|github url|git hub url|github profile|github profile url",
-    portfolio: "portfolio|portfolio url|personal website|website",
+    portfolio: "portfolio|portfolio url|personal website|website|website url|personal website url|portfolio website",
     leetcode: "leetcode|leet code|leetcode url|leet code url|leetcode profile|leetcode profile url|leet code profile url",
     desiredLocation: "preferred location|preferred work location|desired location",
-    workMode: "work arrangement|work preference|preferred work arrangement",
+    workMode: "work arrangement|work preference|preferred work arrangement|working model preference|work model|working model|work mode|working mode",
     employment: "employment type|preferred employment type",
     salary: "salary expectation|salary expectations|expected salary|desired salary",
     noticePeriod: "notice period|current notice period|notice period in days|notice period days",
@@ -162,17 +162,58 @@
   // extension/shared/choice-matcher.js
   var firstWord = (text) => normalize(text).split(" ")[0];
   var isYesNo = (answer) => ["yes", "no"].includes(normalize(answer));
-  function inRange(text, answer) {
-    if (!/^\d+(\.\d+)?$/.test(String(answer).trim())) return false;
-    const n = Number(answer);
-    const t = String(text).toLowerCase();
+  function amount(answer) {
+    const match = String(answer).trim().toLowerCase().replace(/(\d),(?=\d)/g, "$1").match(
+      /^(?:inr|rs\.?|₹|\$|usd|eur|€|£)?\s*(\d+(?:\.\d+)?)\s*(lpa|lakhs?|lacs?|l|cr|crores?|k|m|mn|million)?\s*(?:inr|rs|usd|per annum|pa|a year|per year)?$/
+    );
+    if (!match) return void 0;
+    const scale = {
+      lpa: 1e5,
+      lakh: 1e5,
+      lakhs: 1e5,
+      lac: 1e5,
+      lacs: 1e5,
+      l: 1e5,
+      cr: 1e7,
+      crore: 1e7,
+      crores: 1e7,
+      k: 1e3,
+      m: 1e6,
+      mn: 1e6,
+      million: 1e6
+    };
+    return Number(match[1]) * (match[2] ? scale[
+      /** @type {keyof typeof scale} */
+      match[2]
+    ] : 1);
+  }
+  function range(text) {
+    const t = String(text).toLowerCase().replace(/(\d),(?=\d{3}\b)/g, "$1");
     const between = t.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)/);
-    if (between) return n >= Number(between[1]) && n <= Number(between[2]);
-    const atLeast = t.match(/(\d+(?:\.\d+)?)\s*\+|(?:more than|over|above|at least)\s*(\d+(?:\.\d+)?)/);
-    if (atLeast) return n >= Number(atLeast[1] ?? atLeast[2]);
+    if (between) return [Number(between[1]), Number(between[2])];
+    const atLeast = t.match(/(\d+(?:\.\d+)?)\s*\+|at least\s*(\d+(?:\.\d+)?)/);
+    if (atLeast) return [Number(atLeast[1] ?? atLeast[2]), Number.POSITIVE_INFINITY];
+    const above = t.match(/(?:more than|over|above|greater than)\s*(\d+(?:\.\d+)?)/);
+    if (above) return [Number(above[1]) + Number.EPSILON * Number(above[1]) + 1e-9, Number.POSITIVE_INFINITY];
     const below = t.match(/(?:less than|under|below|up to)\s*(\d+(?:\.\d+)?)/);
-    if (below) return n < Number(below[1]);
-    return false;
+    if (below) return [Number.NEGATIVE_INFINITY, Number(below[1]) - Number.EPSILON];
+    return void 0;
+  }
+  function inRange(text, answer) {
+    const n = amount(answer);
+    const bounds = range(text);
+    return n !== void 0 && bounds !== void 0 && n >= bounds[0] && n <= bounds[1];
+  }
+  function durationDays(text) {
+    const t = normalize(text);
+    if (/\b(immediate\w*|immediately|right away|0 days)\b/.test(t)) return [0, 0];
+    const unit = t.match(/\b(day|week|month)s?\b/)?.[1];
+    if (!unit) return void 0;
+    const days = { day: 1, week: 7, month: 30 }[unit] ?? 1;
+    const bounds = range(text);
+    if (bounds) return [bounds[0] * days, bounds[1] * days];
+    const single = t.match(/(\d+(?:\.\d+)?)/);
+    return single ? [Number(single[1]) * days, Number(single[1]) * days] : void 0;
   }
   var declines = (text) => /\b(don ?t|do not|not) wish\b|\bdecline\b|\bprefer not\b|\bnot to (answer|say|disclose)\b/.test(normalize(text));
   var negative = (text) => /\b(no|not|don ?t|do not|am not|never)\b/.test(normalize(text)) && !declines(text);
@@ -190,14 +231,35 @@
       // Options worded as statements: "I am not a protected veteran" answers No, "I identify as…" answers Yes.
       (text) => isYesNo(answer) && !declines(text) && negative(text) === (normalize(answer) === "no"),
       // The option names the answer somewhere: "South Asian (inclusive of … Indian …)".
-      (text) => !isYesNo(answer) && normalize(answer).length > 3 && words(text).includes(` ${normalize(answer)} `)
+      // Durations are left to the range match below: "60 days" is named in both "46-60 days" and "More than 60 days".
+      (text) => !isYesNo(answer) && !durationDays(answer) && normalize(answer).length > 3 && words(text).includes(` ${normalize(answer)} `)
     ];
     for (const test of tests) {
       const found = items.filter((item) => textsOf(item).some(test));
       if (found.length === 1) return found[0];
+      if (found.length > 1 && test === tests[3]) {
+        const n = amount(answer);
+        const starts = found.filter((item) => textsOf(item).some((text) => range(text)?.[0] === n));
+        if (starts.length === 1) return starts[0];
+      }
       if (found.length > 1) return void 0;
     }
-    return void 0;
+    return nearestDuration(items, answer, textsOf);
+  }
+  function nearestDuration(items, answer, textsOf) {
+    const wanted = durationDays(answer);
+    if (!wanted || wanted[0] !== wanted[1]) return void 0;
+    const days = wanted[0];
+    const scored = items.map((item) => {
+      const bounds = textsOf(item).map(durationDays).find((found) => found !== void 0);
+      if (!bounds) return void 0;
+      const distance = days < bounds[0] ? bounds[0] - days : days > bounds[1] ? days - bounds[1] : 0;
+      return { item, distance };
+    }).filter((entry) => entry !== void 0);
+    if (scored.length < 2) return void 0;
+    const best = Math.min(...scored.map((entry) => entry.distance));
+    const closest = scored.filter((entry) => entry.distance === best);
+    return closest.length === 1 ? closest[0].item : void 0;
   }
   function createChoiceMatcher({ ethnicity, degrees = [] }) {
     const degreeAnswers = new Set(degrees.map(normalize).filter(Boolean));
@@ -216,7 +278,8 @@
 
   // extension/shared/intents.js
   var consents = "(willing|comfortable|able|open|ok|okay|agree|fine|available|prepared|happy)";
-  var referralQuestion = /\bhow did you (hear|find|learn|come across)\b|\bwhere (did|have) you (hear|heard|find|found|see|seen|learn|learned) about\b|\b(referral|application|candidate) source\b/;
+  var referralQuestion = /\bhow did you (first )?(hear|find|learn|come across)\b|\bwhere (did|have) you (hear|heard|find|found|see|seen|learn|learned) about\b|\b(referral|application|candidate) source\b/;
+  var consentQuestion = /\b(acknowledg\w*|consent\w*|privacy (notice|policy|statement)|terms (and|of)\b|i (hereby )?(certify|declare|undertake|attest|confirm that)|true and (accurate|correct|complete)|data (processing|protection) (notice|policy)|by (selecting|checking|clicking)|acceptance of|(keep|retain|store) your (application|information|data|details|resume|cv)|(reach out|contact you) (about|for|regarding|if) (other|future))\b/;
   var yesNo = (value) => value ? "Yes" : "No";
   var disclosure = (value) => (
     /** @type {Record<string, string>} */
@@ -233,6 +296,11 @@
         () => details.workAuthorization
       ],
       [/\b(require|need|requiring|needing)\b.*\b(sponsor|sponsorship|visa)\b|\bsponsorship\b/, () => details.sponsorship],
+      // "Are you serving your notice period?" is a yes/no question, not "What is your notice period?".
+      [
+        /\b(serving|currently on|currently in|currently serving)\b.*\bnotice\b/,
+        () => details.noticePeriod ? yesNo(details.noticePeriod === "Serving notice") : void 0
+      ],
       // "Do you require relocation assistance?" is not "Are you willing to relocate?": leave it to the applicant.
       [
         /\breloca\w*\b.*\b(assistance|package|support|benefits?|reimburse\w*|stipend|expenses?)\b|\b(assistance|package|support)\b.*\breloca/,
@@ -300,19 +368,23 @@
       /\b(expected|desired|expectation|expectations)\b.*\b(ctc|salary|compensation|package|pay)\b|\b(ctc|salary|compensation)\b.*\bexpect/
     ],
     // Total experience only: "years of experience in Java" is a different question.
-    ["experience", /\byears? of ([a-z]+ ){0,4}experience\b(?!.*\b(in|with|using|on)\b)/],
+    [
+      "experience",
+      /\byears? of ([a-z]+ ){0,4}experience\b(?!.*\b(in|with|using|on)\b)|\btotal (work |professional |relevant |it )?experience\b(?!.*\b(in|with|using|on)\b)/
+    ],
     ["employer", /\b(current|present|most recent|latest) (company|employer|organi[sz]ation)\b/],
     ["title", /\b(current|present|most recent|latest) (job )?(title|designation|role|position)\b/],
     ["desiredLocation", /\bpreferred (work |job )?location\b/],
+    ["workMode", /\bwork(ing)? (model|mode|arrangement)\b/],
     ["postalCode", /\b(zip|postal|pin) ?code\b/],
-    ["city", /\bcurrent (city|location)\b|\bwhere are you (currently )?(based|located)\b/]
+    ["city", /\bcurrent (city|location)\b|\bwhere are you (currently )?(based|located)\b|\b(which|what) city\b/]
   ];
 
   // extension/shared/resolvers.js
   function createAnswerer({ intents, savedAnswers }) {
     function findAnswer(question) {
       const wanted = normalize(question);
-      if (!wanted) return void 0;
+      if (!wanted || consentQuestion.test(wanted)) return void 0;
       const exact = savedAnswers.find((entry) => normalize(entry.question) === wanted);
       if (exact) return exact.answer;
       const intent = intentAnswer(intents, question);
@@ -359,6 +431,18 @@
       ...applicant.details,
       fullName: [applicant.details.firstName, applicant.details.lastName].filter(Boolean).join(" ")
     };
+    const workHistory = [
+      {
+        title: details.title,
+        employer: details.employer,
+        location: details.jobLocation,
+        startMonth: details.jobStartMonth,
+        endMonth: details.jobEndMonth,
+        current: details.currentJob === true,
+        description: details.jobDescription
+      },
+      ...applicant.workHistory ?? []
+    ].filter((entry) => entry.title || entry.employer);
     function visible(element) {
       return element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
     }
@@ -370,7 +454,8 @@
     const textOfIds = (ids) => (ids ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "");
     function fieldKey(field) {
       if (field.type === "radio") return void 0;
-      const labels = [...field.labels ?? []].map(textWithoutControls);
+      const ownLabels = [...field.labels ?? []].map(textWithoutControls);
+      const labels = ownLabels.length || field.getAttribute("aria-label") || field.getAttribute("aria-labelledby") ? ownLabels : [containerQuestion(field)].filter(Boolean);
       const names = [
         ...labels,
         field.getAttribute("aria-label"),
@@ -390,21 +475,45 @@
       if (field.type === "file") return key === "resume" ? key : void 0;
       return key === "resume" ? void 0 : key ?? { tel: "phone", email: "email" }[field.type];
     }
+    function containerQuestion(field) {
+      const label = containerLabel(field);
+      if (!label) return "";
+      return textWithoutControls(label.querySelector(":scope > .text") ?? label);
+    }
+    function containerLabel(field) {
+      let node = field.parentElement;
+      for (let depth = 0; node && node !== document.body && depth < 6; depth++, node = node.parentElement) {
+        const found = [
+          ...node.querySelectorAll('label, legend, [class*="label"]:not(input, select, textarea, button)')
+        ].filter(
+          (label) => !label.contains(field) && (label.tagName !== "LABEL" || !label.control || label.control === field && field.type !== "radio" && field.type !== "checkbox") && !label.querySelector("input, select, textarea") && label.textContent.trim() && label.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING
+        );
+        const candidates2 = found.filter((label) => !found.some((other) => other !== label && other.contains(label)));
+        if (candidates2.length > 1) return void 0;
+        if (candidates2.length === 1) return candidates2[0];
+      }
+      return void 0;
+    }
+    const groupBox = (field) => field.closest('fieldset, [role="radiogroup"], [role="group"], ul, ol') ?? field.parentElement ?? field;
+    const isConsent = (question, label) => consentQuestion.test(normalize(question)) || Boolean(label?.parentElement && consentQuestion.test(normalize(textWithoutControls(label.parentElement))));
+    const labelMarkedRequired = (label) => Boolean(label) && (/\brequired\b|_required/i.test(label.className) || /\*\s*$/.test(label.textContent));
+    const cleanQuestion = (text) => String(text ?? "").replace(/\s+/g, " ").trim().replace(/\s*\*\s*$/, "").replace(/\s*\(?required\)?\s*$/i, "").trim();
     function questionText(field) {
       const group = field.type === "radio" ? field.closest('fieldset, [role="radiogroup"]') : null;
       const parts = group ? [
         group.querySelector("legend")?.textContent,
         group.getAttribute("aria-label"),
         ...textOfIds(group.getAttribute("aria-labelledby"))
-      ] : [
+      ] : field.type === "radio" ? [] : [
         ...[...field.labels ?? []].map(textWithoutControls),
         field.getAttribute("aria-label"),
         ...textOfIds(field.getAttribute("aria-labelledby"))
       ];
+      parts.push(containerQuestion(field));
       const text = parts.map(
         (part) => String(part ?? "").replace(/\s+/g, " ").trim()
       ).find(Boolean);
-      return text?.replace(/\s*\*\s*$/, "").replace(/\s*\(?required\)?\s*$/i, "").trim() ?? "";
+      return cleanQuestion(text);
     }
     const savedAnswers = (options.answers ?? []).filter((entry) => entry?.question && entry.answer !== void 0);
     const intents = createIntents({
@@ -413,6 +522,29 @@
       pageText: `${document.title} ${location.hostname}`
     });
     const { findAnswer } = createAnswerer({ intents, savedAnswers });
+    function profileAnswerFor(question) {
+      const text = normalize(question);
+      if (!text || consentQuestion.test(text)) return void 0;
+      const key = labelPatterns.find(([, pattern]) => pattern.test(text))?.[0];
+      const value = key ? details[key] : void 0;
+      return (Array.isArray(value) ? value[0] : value) || void 0;
+    }
+    const cityNames = {
+      bangalore: "bengaluru",
+      bombay: "mumbai",
+      madras: "chennai",
+      calcutta: "kolkata",
+      gurgaon: "gurugram"
+    };
+    const cityName = (text) => cityNames[normalize(text)] ?? normalize(text);
+    function livesHere(text) {
+      const home = cityName(details.city);
+      if (!home) return false;
+      const words2 = normalize(text);
+      return /\b(i live|i am based|i m based|i am located|i m located|i reside|already (live|based|located)|(residing|living|based|located) in)\b/.test(
+        words2
+      ) && words2.split(" ").some((word) => cityName(word) === home);
+    }
     const controlSelector = 'input, select, textarea, button, [role="button"]';
     const buttonSelector = 'button, input[type="submit"], [role="button"]';
     const controlsFor = (form2) => [...form2.elements ?? form2.querySelectorAll(controlSelector)];
@@ -426,12 +558,17 @@
     function inspectForm(form2) {
       const fields2 = controlsFor(form2).filter(
         (field) => !field.matches(":disabled") && !field.readOnly && Object.hasOwn(types, field.type) && !isHelperInput(field)
-      ).map((field) => [field, fieldKey(field)]).filter(
+      ).map((field) => [field, fieldKey(field)]).map(
+        ([field, key]) => key === "phone" && isCombobox(field) && /^\+?\d{0,3}$/.test(field.value.trim()) ? [field, "phoneCountryCode"] : [field, key]
+      ).filter(
         ([field, key]) => visible(field) || (key === "resume" || field.type === "radio") && [...field.labels ?? []].some(visible)
       );
       const keys2 = new Set(fields2.map(([, key]) => key));
       const hasName = keys2.has("fullName") || keys2.has("firstName") && keys2.has("lastName");
-      return { form: form2, fields: fields2, keys: keys2, matches: keys2.has("email") && (keys2.has("resume") || hasName) };
+      const lockedEmail = controlsFor(form2).some(
+        (field) => field.readOnly && field.value && visible(field) && fieldKey(field) === "email"
+      );
+      return { form: form2, fields: fields2, keys: keys2, matches: (keys2.has("email") || lockedEmail) && (keys2.has("resume") || hasName) };
     }
     function notify(field) {
       field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
@@ -461,10 +598,11 @@
       return field.getAttribute("role") === "combobox" && !(field instanceof HTMLSelectElement);
     }
     function comboboxControl(field) {
+      const label = field.labels?.[0] ?? containerLabel(field);
       let control = field.parentElement;
+      if (label && control?.contains(label)) return field;
       for (let depth = 0; control && depth < 4; depth++, control = control.parentElement) {
-        if (/control/i.test(control.className) || control.parentElement?.querySelector("label") === field.labels?.[0])
-          break;
+        if (/control/i.test(control.className) || label && control.parentElement?.contains(label)) break;
       }
       return control ?? field.parentElement;
     }
@@ -473,19 +611,21 @@
       const chosen = control.querySelector('[class*="single-value"], [class*="singleValue"], [class*="multi-value"]');
       if (chosen) return chosen.textContent.trim();
       const text = textWithoutControls(control).replace(/\s+/g, " ").trim();
-      return /^(select|choose|search|type)\b/i.test(text) ? "" : text;
+      if (text && !/^(select|choose|search|type|start typing)\b/i.test(text)) return text;
+      return document.activeElement === field ? "" : field.value.trim();
     }
     function comboboxOptions(field) {
       const list = document.getElementById(field.getAttribute("aria-controls") ?? "") ?? comboboxControl(field).parentElement?.querySelector('[role="listbox"]');
       if (!list) return [];
       return [...list.querySelectorAll('[role="option"]')].filter(visible).filter((option) => option.getAttribute("aria-disabled") !== "true");
     }
-    async function chooseComboboxOption(field, answer, { firstPrefixMatch = false } = {}) {
+    async function chooseComboboxOption(field, answer, { firstPrefixMatch = false, match } = {}) {
       field.focus();
       field.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
       field.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
       const typed = /^\d+(\.\d+)?$/.test(answer) ? "" : answer;
       if (typed) setValue(field, typed) || notify(field);
+      if (!typed) field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
       field.dispatchEvent(new KeyboardEvent("keyup", { key: typed.slice(-1) || "ArrowDown", bubbles: true }));
       let options2 = [];
       for (let attempt = 0; attempt < 20; attempt++) {
@@ -494,9 +634,10 @@
         if (options2.length && !options2.every((option) => /loading|searching/i.test(option.textContent))) break;
       }
       const prefix = options2.filter((option) => normalize(option.textContent).startsWith(normalize(answer)));
-      let choice = pickChoice(options2, answer, (option) => [option.textContent]) ?? (firstPrefixMatch && prefix.length ? prefix[0] : void 0);
+      let choice = (match ? options2.find(match) : pickChoice(options2, answer, (option) => [option.textContent])) ?? (firstPrefixMatch && prefix.length ? prefix[0] : void 0);
       if (!choice && typed) {
         setValue(field, "") || notify(field);
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
         field.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowDown", bubbles: true }));
         for (let attempt = 0; attempt < 10; attempt++) {
           await sleep(150);
@@ -571,7 +712,57 @@
     const submitted = globalThis.alfredSubmitAttempts;
     if (submit && submitted.has(form))
       return result("error", "A submit attempt was already made. Check the page for its outcome.");
+    const toggleSelector = 'button[aria-pressed], [role="button"][aria-pressed], [role="radio"]:not(input)';
+    const toggleGroups = [
+      ...new Set(
+        [...form.querySelectorAll(toggleSelector)].filter(visible).map((button2) => button2.closest('[role="radiogroup"]') ?? button2.parentElement)
+      )
+    ].map((group) => ({
+      group,
+      buttons: [...group.querySelectorAll(toggleSelector)].filter(visible)
+    })).filter(({ buttons }) => buttons.length >= 2).map((toggle) => ({ ...toggle, label: containerLabel(toggle.buttons[0]) })).map((toggle) => ({
+      ...toggle,
+      question: cleanQuestion(
+        toggle.group.getAttribute("aria-label") || textOfIds(toggle.group.getAttribute("aria-labelledby")).join(" ") || (toggle.label ? textWithoutControls(toggle.label) : "")
+      )
+    }));
+    const checkboxLabel = (box) => [...box.labels ?? []].map(textWithoutControls).join(" ").trim() || box.value;
+    const checkboxGroups = [
+      ...Map.groupBy(
+        [...form.querySelectorAll('input[type="checkbox"]')].filter(
+          (box) => box.name && !box.disabled && (visible(box) || [...box.labels ?? []].some(visible))
+        ),
+        (box) => box.name
+      ).values()
+    ].filter((boxes) => boxes.length >= 2).map((boxes) => ({ boxes, label: containerLabel(boxes[0]), question: cleanQuestion(containerQuestion(boxes[0])) }));
+    const checkedText = ({ boxes }) => boxes.filter((box) => box.checked).map(checkboxLabel).join("; ");
+    const pressedText = ({ buttons }) => buttons.find(
+      (button2) => button2.getAttribute("aria-pressed") === "true" || button2.getAttribute("aria-checked") === "true"
+    )?.textContent.trim() ?? "";
     const learned = [];
+    for (const checks of checkboxGroups) {
+      const [first] = checks.boxes;
+      if (!first.hasAttribute("data-alfred-question")) continue;
+      const answer = checkedText(checks);
+      if (!answer) continue;
+      const question = first.getAttribute("data-alfred-question");
+      if (!isConsent(question, checks.label) && !learned.some((entry) => entry.question === question))
+        learned.push({ question, answer });
+      first.removeAttribute("data-alfred-question");
+      groupBox(first).style.removeProperty("outline");
+      groupBox(first).style.removeProperty("outline-offset");
+    }
+    for (const toggle of toggleGroups) {
+      if (!toggle.group.hasAttribute("data-alfred-question")) continue;
+      const answer = pressedText(toggle);
+      if (!answer) continue;
+      const question = toggle.group.getAttribute("data-alfred-question");
+      if (!isConsent(question, toggle.label) && !learned.some((entry) => entry.question === question))
+        learned.push({ question, answer });
+      toggle.group.removeAttribute("data-alfred-question");
+      toggle.group.style.removeProperty("outline");
+      toggle.group.style.removeProperty("outline-offset");
+    }
     for (const [field] of fields) {
       if (!field.hasAttribute("data-alfred-question")) continue;
       const question = field.getAttribute("data-alfred-question");
@@ -580,9 +771,10 @@
         return checked ? [...checked.labels ?? []].map(textWithoutControls).join(" ").trim() || checked.value : "";
       })() : isCombobox(field) ? comboboxValue(field) : field instanceof HTMLSelectElement ? field.value ? field.selectedOptions?.[0]?.textContent.trim() ?? "" : "" : field.value.trim();
       if (!answer || field.type === "file") continue;
-      if (!learned.some((entry) => entry.question === question)) learned.push({ question, answer });
+      if (!isConsent(question, containerLabel(field)) && !learned.some((entry) => entry.question === question))
+        learned.push({ question, answer });
       field.removeAttribute("data-alfred-question");
-      const marked = field.type === "radio" ? field.closest('fieldset, [role="radiogroup"]') ?? field : isCombobox(field) ? comboboxControl(field) : field;
+      const marked = field.type === "radio" ? groupBox(field) : isCombobox(field) ? comboboxControl(field) : field;
       marked.style.removeProperty("outline");
       marked.style.removeProperty("outline-offset");
     }
@@ -596,7 +788,10 @@
     const internationalPhone = savedPhone.startsWith("+") ? savedPhone.replace(/\D/g, "") : "";
     let phoneValue = savedPhone;
     let codeOption;
-    if (codeField && internationalPhone) {
+    if (codeField && internationalPhone && isCombobox(codeField)) {
+      const code = codeField.value.replace(/\D/g, "");
+      phoneValue = code && internationalPhone.startsWith(code) ? internationalPhone.slice(code.length) : "";
+    } else if (codeField && internationalPhone) {
       const available = [...codeField.options ?? []].filter(
         (option) => option.value && !option.matches(":disabled") && internationalPhone.startsWith(countryCode(option) ?? "+")
       );
@@ -625,11 +820,14 @@
         const group = fields.map(([other]) => other).filter((other) => other.type === "radio" && other.name === field.name);
         if (group.some((radio) => radio.checked)) continue;
         const question = questionText(field);
-        const answer = findAnswer(question);
-        const choice = answer === void 0 ? void 0 : pickChoice(group, String(answer), (radio) => [
+        const answer = isConsent(question, containerLabel(field)) ? void 0 : findAnswer(question) ?? profileAnswerFor(question);
+        const radioText = (radio) => [...radio.labels ?? []].map(textWithoutControls).join(" ");
+        const homes = group.filter((radio) => livesHere(radioText(radio)));
+        const home = homes.length === 1 && !isConsent(question, containerLabel(field)) ? homes[0] : void 0;
+        const choice = home ?? (answer === void 0 ? void 0 : pickChoice(group, String(answer), (radio) => [
           ...[...radio.labels ?? []].map(textWithoutControls),
           radio.value
-        ]);
+        ]));
         if (choice) {
           choice.click();
           if (!choice.checked) choice.checked = true;
@@ -710,19 +908,128 @@
           values,
           (text, choice) => key === "workMode" ? normalize(text).replaceAll(" ", "") === normalize(choice).replaceAll(" ", "") : sameText(text, choice)
         );
+        if (value === void 0) {
+          const options2 = [...field.options].filter((option) => option.value && !option.matches(":disabled"));
+          value = values.map((choice) => pickChoice(options2, String(choice), (option) => [option.textContent, option.value])).find(Boolean)?.value;
+        }
         if (value === void 0) continue;
+      } else if (["salary", "currentCtc"].includes(key) && /\blpa\b|\blakhs?\b|\blacs?\b/.test(normalize(questionText(field)))) {
+        const rupees = amount(value);
+        if (rupees !== void 0 && rupees >= 1e5 && /^[\d,.\s]+$/.test(value)) value = String(rupees / 1e5);
       }
       if (setValue(field, value)) filled++;
     }
-    const isRequired = (field) => field.required || field.getAttribute("aria-required") === "true" || field.type === "radio" && fields.some(([other]) => other.type === "radio" && other.name === field.name && other.required);
+    for (const toggle of toggleGroups) {
+      if (!toggle.question || pressedText(toggle)) continue;
+      const answer = isConsent(toggle.question, toggle.label) ? void 0 : findAnswer(toggle.question) ?? profileAnswerFor(toggle.question);
+      const choice = answer === void 0 ? void 0 : pickChoice(toggle.buttons, String(answer), (button2) => [button2.textContent, button2.dataset.option ?? ""]);
+      if (choice) {
+        choice.click();
+        await sleep(50);
+        filled++;
+      } else {
+        unanswered.push([toggle.group, toggle.question]);
+      }
+    }
+    for (const checks of checkboxGroups) {
+      if (!checks.question || checkedText(checks)) continue;
+      const answer = isConsent(checks.question, checks.label) ? void 0 : findAnswer(checks.question) ?? profileAnswerFor(checks.question);
+      const picks = answer === void 0 ? [] : String(answer).split(/;\s*/).map((part) => pickChoice(checks.boxes, part, (box) => [checkboxLabel(box)])).filter(Boolean);
+      for (const box of new Set(picks)) {
+        box.click();
+        if (!box.checked) box.checked = true;
+        notify(box);
+      }
+      if (picks.length) filled++;
+      else unanswered.push([checks.boxes[0], checks.question]);
+    }
+    let experienceOpen = false;
+    const oracleAddExperience = [...document.querySelectorAll("button")].find(
+      (button2) => visible(button2) && /^add experience$/i.test(button2.textContent.trim()) && /apply-flow-profile-item/.test(button2.className) && !/footer/.test(button2.className)
+    );
+    const experienceBlock = oracleAddExperience?.closest(".standard-apply-flow-profile-item");
+    if (experienceBlock && !experienceBlock.querySelector(".apply-flow-profile-item-tile")) {
+      const monthNames = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december"
+      ];
+      const monthMatch = (month) => (option) => {
+        const text = normalize(option.textContent);
+        return [
+          monthNames[month - 1],
+          monthNames[month - 1].slice(0, 3),
+          String(month),
+          String(month).padStart(2, "0")
+        ].includes(text);
+      };
+      const chooseMonth = async ([monthField, yearField], value) => {
+        const [, year, month] = String(value ?? "").match(/^(\d{4})-(\d{2})/) ?? [];
+        if (!year || !monthField || !yearField) return;
+        await chooseComboboxOption(monthField, String(Number(month)), { match: monthMatch(Number(month)) });
+        await chooseComboboxOption(yearField, year, { match: (option) => option.textContent.trim() === year });
+      };
+      for (const entry of workHistory) {
+        oracleAddExperience.click();
+        let editor;
+        for (let attempt = 0; attempt < 20 && !editor; attempt++) {
+          await sleep(150);
+          editor = experienceBlock.querySelector('input[name="employerName"]')?.closest(".standard-apply-flow-profile-item");
+        }
+        if (!editor) break;
+        const input = (name) => editor.querySelector(`[name="${name}"]`);
+        if (entry.employer) setValue(input("employerName"), entry.employer);
+        if (entry.title) setValue(input("jobTitle"), entry.title);
+        await chooseMonth(editor.querySelectorAll('input[name="startDate"]'), entry.startMonth);
+        const currentJob = editor.querySelector(
+          'input[type="checkbox"][name*="currentJob" i], input[type="checkbox"][id*="currentJob" i]'
+        );
+        if (entry.current && currentJob && !currentJob.checked) currentJob.click();
+        if (!entry.current) await chooseMonth(editor.querySelectorAll('input[name="endDate"]'), entry.endMonth);
+        const [city, ...rest] = String(entry.location ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+        const country = rest.at(-1);
+        if (city && input("employerCity")) setValue(input("employerCity"), city);
+        if (country && input("countryCode")) await chooseComboboxOption(input("countryCode"), country);
+        if (entry.description && input("responsibilities")) setValue(input("responsibilities"), entry.description);
+        const save = [...editor.querySelectorAll("button")].find(
+          (button2) => /footer/.test(button2.className) && /^add experience$/i.test(button2.textContent.trim())
+        );
+        save?.click();
+        let closed = false;
+        for (let attempt = 0; attempt < 20 && !closed; attempt++) {
+          await sleep(150);
+          closed = !experienceBlock.querySelector('input[name="employerName"]');
+        }
+        if (!closed) {
+          experienceOpen = true;
+          break;
+        }
+        filled++;
+      }
+    }
+    const isRequired = (field) => field.required || field.getAttribute("aria-required") === "true" || labelMarkedRequired(containerLabel(field)) || field.type === "radio" && fields.some(([other]) => other.type === "radio" && other.name === field.name && other.required);
     const isEmpty = (field) => field.type === "radio" ? !fields.some(([other]) => other.type === "radio" && other.name === field.name && other.checked) : field.type === "file" ? !field.files?.length : isCombobox(field) ? !comboboxValue(field) : !field.value;
     for (const [field, question] of unanswered) {
       field.setAttribute("data-alfred-question", question);
-      const target2 = field.type === "radio" ? field.closest('fieldset, [role="radiogroup"]') ?? field : isCombobox(field) ? comboboxControl(field) : field;
+      const target2 = field.type === "radio" || field.type === "checkbox" ? groupBox(field) : isCombobox(field) ? comboboxControl(field) : field;
       target2.style.setProperty("outline", "3px solid #d97706");
       target2.style.setProperty("outline-offset", "2px");
     }
-    const missingRequired = fields.filter(([field]) => fieldVisible(field) && isRequired(field) && isEmpty(field)).filter(
+    const missingRequired = [
+      ...fields,
+      ...toggleGroups.filter((toggle) => labelMarkedRequired(toggle.label) && !pressedText(toggle)).map((toggle) => [toggle.group])
+    ].filter(
+      ([field]) => toggleGroups.some((toggle) => toggle.group === field) || fieldVisible(field) && isRequired(field) && isEmpty(field)
+    ).filter(
       ([field], index, list) => field.type !== "radio" || list.findIndex(([other]) => other.type === "radio" && other.name === field.name) === index
     );
     const summary = "Filled " + filled + (filled === 1 ? " field" : " fields") + (attached ? " and attached your r\xE9sum\xE9." : ".") + (learned.length ? " Saved " + learned.length + (learned.length === 1 ? " new answer." : " new answers.") : "");
@@ -731,6 +1038,11 @@
     const navigation = [...root.querySelectorAll(buttonSelector)].filter(visible);
     const stepButton = navigation.find(isStepButton);
     const finalButton = navigation.find(isApplicationSubmit);
+    if (experienceOpen) {
+      return result("needs-input", summary + " Finish the experience Alfred opened and save it, then run Alfred again.", {
+        learned
+      });
+    }
     if (missingRequired.length) {
       return result("needs-input", summary + askMessage(missingRequired.length), { learned });
     }
@@ -929,7 +1241,8 @@
         const answer = answerIn(box);
         if (!answer) continue;
         const question = box.getAttribute("data-alfred-question");
-        if (!learnedHere.some((entry) => entry.question === question)) learnedHere.push({ question, answer });
+        const consent = consentQuestion.test(normalize(`${question} ${answer}`));
+        if (!consent && !learnedHere.some((entry) => entry.question === question)) learnedHere.push({ question, answer });
         box.removeAttribute("data-alfred-question");
         box.style.removeProperty("outline");
         box.style.removeProperty("outline-offset");
@@ -1208,18 +1521,7 @@
           await fillAll(boxesIn(panelOf(headings()[index])), (question) => answerFor(entries[index], question));
         }
       }
-      const work = [
-        {
-          title: details.title,
-          employer: details.employer,
-          location: details.jobLocation,
-          startMonth: details.jobStartMonth,
-          endMonth: details.jobEndMonth,
-          current: details.currentJob === true,
-          description: details.jobDescription
-        },
-        ...applicant.workHistory ?? []
-      ].filter((entry) => entry.title || entry.employer);
+      const work = workHistory;
       const education = [
         {
           educationDegree: details.educationDegree,

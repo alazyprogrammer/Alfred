@@ -13,7 +13,14 @@ import { normalize } from './normalize.js';
 const consents = '(willing|comfortable|able|open|ok|okay|agree|fine|available|prepared|happy)';
 /** "How did you hear about us?" in its many wordings. */
 export const referralQuestion =
-  /\bhow did you (hear|find|learn|come across)\b|\bwhere (did|have) you (hear|heard|find|found|see|seen|learn|learned) about\b|\b(referral|application|candidate) source\b/;
+  /\bhow did you (first )?(hear|find|learn|come across)\b|\bwhere (did|have) you (hear|heard|find|found|see|seen|learn|learned) about\b|\b(referral|application|candidate) source\b/;
+
+/**
+ * Consent, acknowledgement and declaration questions. Alfred never answers these or remembers answers to them:
+ * the applicant must read and accept them.
+ */
+export const consentQuestion =
+  /\b(acknowledg\w*|consent\w*|privacy (notice|policy|statement)|terms (and|of)\b|i (hereby )?(certify|declare|undertake|attest|confirm that)|true and (accurate|correct|complete)|data (processing|protection) (notice|policy)|by (selecting|checking|clicking)|acceptance of|(keep|retain|store) your (application|information|data|details|resume|cv)|(reach out|contact you) (about|for|regarding|if) (other|future))\b/;
 
 /** @param {boolean} value */
 const yesNo = (value) => (value ? 'Yes' : 'No');
@@ -38,6 +45,11 @@ export function createIntents({ details, employers = [], pageText = '' }) {
       () => details.workAuthorization,
     ],
     [/\b(require|need|requiring|needing)\b.*\b(sponsor|sponsorship|visa)\b|\bsponsorship\b/, () => details.sponsorship],
+    // "Are you serving your notice period?" is a yes/no question, not "What is your notice period?".
+    [
+      /\b(serving|currently on|currently in|currently serving)\b.*\bnotice\b/,
+      () => (details.noticePeriod ? yesNo(details.noticePeriod === 'Serving notice') : undefined),
+    ],
     // "Do you require relocation assistance?" is not "Are you willing to relocate?": leave it to the applicant.
     [
       /\breloca\w*\b.*\b(assistance|package|support|benefits?|reimburse\w*|stipend|expenses?)\b|\b(assistance|package|support)\b.*\breloca/,

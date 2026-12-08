@@ -32,10 +32,11 @@ export const aliases = {
   skills: 'skills|technical skills|relevant skills',
   linkedin: 'linkedin|linked in|linkedin url|linkedin profile|linkedin profile url',
   github: 'github|git hub|github url|git hub url|github profile|github profile url',
-  portfolio: 'portfolio|portfolio url|personal website|website',
+  portfolio: 'portfolio|portfolio url|personal website|website|website url|personal website url|portfolio website',
   leetcode: 'leetcode|leet code|leetcode url|leet code url|leetcode profile|leetcode profile url|leet code profile url',
   desiredLocation: 'preferred location|preferred work location|desired location',
-  workMode: 'work arrangement|work preference|preferred work arrangement',
+  workMode:
+    'work arrangement|work preference|preferred work arrangement|working model preference|work model|working model|work mode|working mode',
   employment: 'employment type|preferred employment type',
   salary: 'salary expectation|salary expectations|expected salary|desired salary',
   noticePeriod: 'notice period|current notice period|notice period in days|notice period days',

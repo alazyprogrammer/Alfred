@@ -1,8 +1,8 @@
 // Fills the application form on the page. Bundled into dist/content.js and run in the page by the popup.
 import { addressFields, namePrefix } from '../shared/address.js';
 import { fieldKeys } from '../shared/aliases.js';
-import { createChoiceMatcher } from '../shared/choice-matcher.js';
-import { createIntents, disclosure, referralQuestion } from '../shared/intents.js';
+import { amount, createChoiceMatcher } from '../shared/choice-matcher.js';
+import { consentQuestion, createIntents, disclosure, referralQuestion } from '../shared/intents.js';
 import { labelPatterns } from '../shared/label-patterns.js';
 import { normalize, sameText } from '../shared/normalize.js';
 import { createAnswerer } from '../shared/resolvers.js';
@@ -38,6 +38,19 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     ...applicant.details,
     fullName: [applicant.details.firstName, applicant.details.lastName].filter(Boolean).join(' '),
   };
+  // The main job from the profile, then any additional ones.
+  const workHistory = [
+    {
+      title: details.title,
+      employer: details.employer,
+      location: details.jobLocation,
+      startMonth: details.jobStartMonth,
+      endMonth: details.jobEndMonth,
+      current: details.currentJob === true,
+      description: details.jobDescription,
+    },
+    ...(applicant.workHistory ?? []),
+  ].filter((entry) => entry.title || entry.employer);
 
   function visible(element) {
     return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible';
@@ -51,7 +64,11 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
 
   function fieldKey(field) {
     if (field.type === 'radio') return undefined;
-    const labels = [...(field.labels ?? [])].map(textWithoutControls);
+    const ownLabels = [...(field.labels ?? [])].map(textWithoutControls);
+    const labels =
+      ownLabels.length || field.getAttribute('aria-label') || field.getAttribute('aria-labelledby')
+        ? ownLabels
+        : [containerQuestion(field)].filter(Boolean);
     const names = [
       ...labels,
       field.getAttribute('aria-label'),
@@ -82,6 +99,55 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     return key === 'resume' ? undefined : (key ?? { tel: 'phone', email: 'email' }[field.type]);
   }
 
+  // Some forms (Ashby) put the question in a label that points at the group, not at the input. Find the nearest
+  // label or legend around the field that belongs to no other control.
+  function containerQuestion(field) {
+    const label = containerLabel(field);
+    if (!label) return '';
+    // Lever: <div class="application-label"><div class="text">Question</div><p class="description">…</p></div>
+    return textWithoutControls(label.querySelector(':scope > .text') ?? label);
+  }
+  function containerLabel(field) {
+    let node = field.parentElement;
+    for (let depth = 0; node && node !== document.body && depth < 6; depth++, node = node.parentElement) {
+      // Lever writes the question in <div class="application-label">, not in a <label>.
+      const found = [
+        ...node.querySelectorAll('label, legend, [class*="label"]:not(input, select, textarea, button)'),
+      ].filter(
+        (label) =>
+          !label.contains(field) &&
+          (label.tagName !== 'LABEL' ||
+            !label.control ||
+            (label.control === field && field.type !== 'radio' && field.type !== 'checkbox')) &&
+          !label.querySelector('input, select, textarea') &&
+          label.textContent.trim() &&
+          label.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const candidates = found.filter((label) => !found.some((other) => other !== label && other.contains(label)));
+      if (candidates.length > 1) return undefined;
+      if (candidates.length === 1) return candidates[0];
+    }
+    return undefined;
+  }
+  // The element to outline for a radio or checkbox group.
+  const groupBox = (field) =>
+    field.closest('fieldset, [role="radiogroup"], [role="group"], ul, ol') ?? field.parentElement ?? field;
+  // A consent question, judged by its wording and the description shown with it.
+  const isConsent = (question, label) =>
+    consentQuestion.test(normalize(question)) ||
+    Boolean(label?.parentElement && consentQuestion.test(normalize(textWithoutControls(label.parentElement))));
+  // A question label marked required ("Name *", or a class such as Ashby's "_required_…").
+  const labelMarkedRequired = (label) =>
+    Boolean(label) && (/\brequired\b|_required/i.test(label.className) || /\*\s*$/.test(label.textContent));
+
+  const cleanQuestion = (text) =>
+    String(text ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\s*\*\s*$/, '')
+      .replace(/\s*\(?required\)?\s*$/i, '')
+      .trim();
+
   // The question a field asks, used to look up saved screening answers.
   function questionText(field) {
     const group = field.type === 'radio' ? field.closest('fieldset, [role="radiogroup"]') : null;
@@ -91,11 +157,14 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
           group.getAttribute('aria-label'),
           ...textOfIds(group.getAttribute('aria-labelledby')),
         ]
-      : [
-          ...[...(field.labels ?? [])].map(textWithoutControls),
-          field.getAttribute('aria-label'),
-          ...textOfIds(field.getAttribute('aria-labelledby')),
-        ];
+      : field.type === 'radio'
+        ? []
+        : [
+            ...[...(field.labels ?? [])].map(textWithoutControls),
+            field.getAttribute('aria-label'),
+            ...textOfIds(field.getAttribute('aria-labelledby')),
+          ];
+    parts.push(containerQuestion(field));
     const text = parts
       .map((part) =>
         String(part ?? '')
@@ -103,12 +172,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
           .trim(),
       )
       .find(Boolean);
-    return (
-      text
-        ?.replace(/\s*\*\s*$/, '')
-        .replace(/\s*\(?required\)?\s*$/i, '')
-        .trim() ?? ''
-    );
+    return cleanQuestion(text);
   }
   const savedAnswers = (options.answers ?? []).filter((entry) => entry?.question && entry.answer !== undefined);
   const intents = createIntents({
@@ -117,6 +181,33 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     pageText: `${document.title} ${location.hostname}`,
   });
   const { findAnswer } = createAnswerer({ intents, savedAnswers });
+  // A profile value for a question worded in full ("What is your notice period?"), for choices with no saved answer.
+  function profileAnswerFor(question) {
+    const text = normalize(question);
+    if (!text || consentQuestion.test(text)) return undefined;
+    const key = labelPatterns.find(([, pattern]) => pattern.test(text))?.[0];
+    const value = key ? details[key] : undefined;
+    return (Array.isArray(value) ? value[0] : value) || undefined;
+  }
+  // "I live in Bengaluru" answers a relocation question for someone who already lives there.
+  const cityNames = {
+    bangalore: 'bengaluru',
+    bombay: 'mumbai',
+    madras: 'chennai',
+    calcutta: 'kolkata',
+    gurgaon: 'gurugram',
+  };
+  const cityName = (text) => cityNames[normalize(text)] ?? normalize(text);
+  function livesHere(text) {
+    const home = cityName(details.city);
+    if (!home) return false;
+    const words = normalize(text);
+    return (
+      /\b(i live|i am based|i m based|i am located|i m located|i reside|already (live|based|located)|(residing|living|based|located) in)\b/.test(
+        words,
+      ) && words.split(' ').some((word) => cityName(word) === home)
+    );
+  }
 
   const controlSelector = 'input, select, textarea, button, [role="button"]';
   const buttonSelector = 'button, input[type="submit"], [role="button"]';
@@ -142,13 +233,23 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
           !field.matches(':disabled') && !field.readOnly && Object.hasOwn(types, field.type) && !isHelperInput(field),
       )
       .map((field) => [field, fieldKey(field)])
+      // Oracle labels its country-code search box "Phone Number"; a box holding "+91" is the code, not the number.
+      .map(([field, key]) =>
+        key === 'phone' && isCombobox(field) && /^\+?\d{0,3}$/.test(field.value.trim())
+          ? [field, 'phoneCountryCode']
+          : [field, key],
+      )
       .filter(
         ([field, key]) =>
           visible(field) || ((key === 'resume' || field.type === 'radio') && [...(field.labels ?? [])].some(visible)),
       );
     const keys = new Set(fields.map(([, key]) => key));
     const hasName = keys.has('fullName') || (keys.has('firstName') && keys.has('lastName'));
-    return { form, fields, keys, matches: keys.has('email') && (keys.has('resume') || hasName) };
+    // Some sites (Oracle) lock the email to the account it was signed in with. It still marks an application form.
+    const lockedEmail = controlsFor(form).some(
+      (field) => field.readOnly && field.value && visible(field) && fieldKey(field) === 'email',
+    );
+    return { form, fields, keys, matches: (keys.has('email') || lockedEmail) && (keys.has('resume') || hasName) };
   }
 
   function notify(field) {
@@ -184,10 +285,12 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     return field.getAttribute('role') === 'combobox' && !(field instanceof HTMLSelectElement);
   }
   function comboboxControl(field) {
+    const label = field.labels?.[0] ?? containerLabel(field);
     let control = field.parentElement;
+    // The label sits right beside the input: the input is its own control, or the label would read as the value.
+    if (label && control?.contains(label)) return field;
     for (let depth = 0; control && depth < 4; depth++, control = control.parentElement) {
-      if (/control/i.test(control.className) || control.parentElement?.querySelector('label') === field.labels?.[0])
-        break;
+      if (/control/i.test(control.className) || (label && control.parentElement?.contains(label))) break;
     }
     return control ?? field.parentElement;
   }
@@ -196,7 +299,9 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     const chosen = control.querySelector('[class*="single-value"], [class*="singleValue"], [class*="multi-value"]');
     if (chosen) return chosen.textContent.trim();
     const text = textWithoutControls(control).replace(/\s+/g, ' ').trim();
-    return /^(select|choose|search|type)\b/i.test(text) ? '' : text;
+    if (text && !/^(select|choose|search|type|start typing)\b/i.test(text)) return text;
+    // Search boxes such as Ashby's show the chosen option in the input itself. Text being typed is not an answer.
+    return document.activeElement === field ? '' : field.value.trim();
   }
   function comboboxOptions(field) {
     const list =
@@ -208,13 +313,14 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       .filter((option) => option.getAttribute('aria-disabled') !== 'true');
   }
   // Open the dropdown, type the answer to filter it, and click the single matching option.
-  async function chooseComboboxOption(field, answer, { firstPrefixMatch = false } = {}) {
+  async function chooseComboboxOption(field, answer, { firstPrefixMatch = false, match } = {}) {
     // Some sites (Greenhouse) open the menu on mouseup and keyup, not on mousedown or input.
     field.focus();
     field.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
     field.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
     const typed = /^\d+(\.\d+)?$/.test(answer) ? '' : answer;
     if (typed) setValue(field, typed) || notify(field);
+    if (!typed) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     field.dispatchEvent(new KeyboardEvent('keyup', { key: typed.slice(-1) || 'ArrowDown', bubbles: true }));
     let options = [];
     for (let attempt = 0; attempt < 20; attempt++) {
@@ -224,11 +330,12 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     }
     const prefix = options.filter((option) => normalize(option.textContent).startsWith(normalize(answer)));
     let choice =
-      pickChoice(options, answer, (option) => [option.textContent]) ??
+      (match ? options.find(match) : pickChoice(options, answer, (option) => [option.textContent])) ??
       (firstPrefixMatch && prefix.length ? prefix[0] : undefined);
     // Typing filters the list by text, which hides options worded differently ("Man" for "Male"). Try the full list.
     if (!choice && typed) {
       setValue(field, '') || notify(field);
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
       field.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown', bubbles: true }));
       for (let attempt = 0; attempt < 10; attempt++) {
         await sleep(150);
@@ -328,8 +435,79 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
   if (submit && submitted.has(form))
     return result('error', 'A submit attempt was already made. Check the page for its outcome.');
 
+  // Yes/No answered with a pair of toggle buttons (aria-pressed), as on Ashby.
+  // Oracle uses buttons with role="radio" and aria-checked inside a labelled radiogroup.
+  const toggleSelector = 'button[aria-pressed], [role="button"][aria-pressed], [role="radio"]:not(input)';
+  const toggleGroups = [
+    ...new Set(
+      [...form.querySelectorAll(toggleSelector)]
+        .filter(visible)
+        .map((button) => button.closest('[role="radiogroup"]') ?? button.parentElement),
+    ),
+  ]
+    .map((group) => ({
+      group,
+      buttons: [...group.querySelectorAll(toggleSelector)].filter(visible),
+    }))
+    .filter(({ buttons }) => buttons.length >= 2)
+    .map((toggle) => ({ ...toggle, label: containerLabel(toggle.buttons[0]) }))
+    .map((toggle) => ({
+      ...toggle,
+      question: cleanQuestion(
+        toggle.group.getAttribute('aria-label') ||
+          textOfIds(toggle.group.getAttribute('aria-labelledby')).join(' ') ||
+          (toggle.label ? textWithoutControls(toggle.label) : ''),
+      ),
+    }));
+  // "Select all that apply": checkboxes sharing a name. A lone checkbox ("I agree") is never a question Alfred answers.
+  const checkboxLabel = (box) => [...(box.labels ?? [])].map(textWithoutControls).join(' ').trim() || box.value;
+  const checkboxGroups = [
+    ...Map.groupBy(
+      [...form.querySelectorAll('input[type="checkbox"]')].filter(
+        (box) => box.name && !box.disabled && (visible(box) || [...(box.labels ?? [])].some(visible)),
+      ),
+      (box) => box.name,
+    ).values(),
+  ]
+    .filter((boxes) => boxes.length >= 2)
+    .map((boxes) => ({ boxes, label: containerLabel(boxes[0]), question: cleanQuestion(containerQuestion(boxes[0])) }));
+  const checkedText = ({ boxes }) =>
+    boxes
+      .filter((box) => box.checked)
+      .map(checkboxLabel)
+      .join('; ');
+  const pressedText = ({ buttons }) =>
+    buttons
+      .find(
+        (button) => button.getAttribute('aria-pressed') === 'true' || button.getAttribute('aria-checked') === 'true',
+      )
+      ?.textContent.trim() ?? '';
+
   // Learn the answers the applicant typed into questions Alfred highlighted on an earlier run.
   const learned = [];
+  for (const checks of checkboxGroups) {
+    const [first] = checks.boxes;
+    if (!first.hasAttribute('data-alfred-question')) continue;
+    const answer = checkedText(checks);
+    if (!answer) continue;
+    const question = first.getAttribute('data-alfred-question');
+    if (!isConsent(question, checks.label) && !learned.some((entry) => entry.question === question))
+      learned.push({ question, answer });
+    first.removeAttribute('data-alfred-question');
+    groupBox(first).style.removeProperty('outline');
+    groupBox(first).style.removeProperty('outline-offset');
+  }
+  for (const toggle of toggleGroups) {
+    if (!toggle.group.hasAttribute('data-alfred-question')) continue;
+    const answer = pressedText(toggle);
+    if (!answer) continue;
+    const question = toggle.group.getAttribute('data-alfred-question');
+    if (!isConsent(question, toggle.label) && !learned.some((entry) => entry.question === question))
+      learned.push({ question, answer });
+    toggle.group.removeAttribute('data-alfred-question');
+    toggle.group.style.removeProperty('outline');
+    toggle.group.style.removeProperty('outline-offset');
+  }
   for (const [field] of fields) {
     if (!field.hasAttribute('data-alfred-question')) continue;
     const question = field.getAttribute('data-alfred-question');
@@ -351,14 +529,10 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
               : ''
             : field.value.trim();
     if (!answer || field.type === 'file') continue;
-    if (!learned.some((entry) => entry.question === question)) learned.push({ question, answer });
+    if (!isConsent(question, containerLabel(field)) && !learned.some((entry) => entry.question === question))
+      learned.push({ question, answer });
     field.removeAttribute('data-alfred-question');
-    const marked =
-      field.type === 'radio'
-        ? (field.closest('fieldset, [role="radiogroup"]') ?? field)
-        : isCombobox(field)
-          ? comboboxControl(field)
-          : field;
+    const marked = field.type === 'radio' ? groupBox(field) : isCombobox(field) ? comboboxControl(field) : field;
     marked.style.removeProperty('outline');
     marked.style.removeProperty('outline-offset');
   }
@@ -375,7 +549,11 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
   const internationalPhone = savedPhone.startsWith('+') ? savedPhone.replace(/\D/g, '') : '';
   let phoneValue = savedPhone;
   let codeOption;
-  if (codeField && internationalPhone) {
+  if (codeField && internationalPhone && isCombobox(codeField)) {
+    // A search box already showing the code ("+91"): type the rest of the number.
+    const code = codeField.value.replace(/\D/g, '');
+    phoneValue = code && internationalPhone.startsWith(code) ? internationalPhone.slice(code.length) : '';
+  } else if (codeField && internationalPhone) {
     const available = [...(codeField.options ?? [])].filter(
       (option) =>
         option.value && !option.matches(':disabled') && internationalPhone.startsWith(countryCode(option) ?? '+'),
@@ -411,14 +589,21 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         .filter((other) => other.type === 'radio' && other.name === field.name);
       if (group.some((radio) => radio.checked)) continue;
       const question = questionText(field);
-      const answer = findAnswer(question);
+      const answer = isConsent(question, containerLabel(field))
+        ? undefined
+        : (findAnswer(question) ?? profileAnswerFor(question));
+      const radioText = (radio) => [...(radio.labels ?? [])].map(textWithoutControls).join(' ');
+      // One option says the applicant lives in their own city ("I live in Bengaluru", "Residing in Bangalore and…").
+      const homes = group.filter((radio) => livesHere(radioText(radio)));
+      const home = homes.length === 1 && !isConsent(question, containerLabel(field)) ? homes[0] : undefined;
       const choice =
-        answer === undefined
+        home ??
+        (answer === undefined
           ? undefined
           : pickChoice(group, String(answer), (radio) => [
               ...[...(radio.labels ?? [])].map(textWithoutControls),
               radio.value,
-            ]);
+            ]));
       if (choice) {
         choice.click();
         if (!choice.checked) choice.checked = true;
@@ -529,15 +714,155 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
           ? normalize(text).replaceAll(' ', '') === normalize(choice).replaceAll(' ', '')
           : sameText(text, choice),
       );
+      // "7" years picks "6-10 years"; "60 days" picks "46-60 days".
+      if (value === undefined) {
+        const options = [...field.options].filter((option) => option.value && !option.matches(':disabled'));
+        value = values
+          .map((choice) => pickChoice(options, String(choice), (option) => [option.textContent, option.value]))
+          .find(Boolean)?.value;
+      }
       if (value === undefined) continue;
+    } else if (
+      ['salary', 'currentCtc'].includes(key) &&
+      /\blpa\b|\blakhs?\b|\blacs?\b/.test(normalize(questionText(field)))
+    ) {
+      // The question asks in lakhs: 7000000 becomes 70.
+      const rupees = amount(value);
+      if (rupees !== undefined && rupees >= 1e5 && /^[\d,.\s]+$/.test(value)) value = String(rupees / 1e5);
     }
     if (setValue(field, value)) filled++;
+  }
+
+  for (const toggle of toggleGroups) {
+    if (!toggle.question || pressedText(toggle)) continue;
+    const answer = isConsent(toggle.question, toggle.label)
+      ? undefined
+      : (findAnswer(toggle.question) ?? profileAnswerFor(toggle.question));
+    const choice =
+      answer === undefined
+        ? undefined
+        : pickChoice(toggle.buttons, String(answer), (button) => [button.textContent, button.dataset.option ?? '']);
+    if (choice) {
+      choice.click();
+      await sleep(50);
+      filled++;
+    } else {
+      unanswered.push([toggle.group, toggle.question]);
+    }
+  }
+
+  for (const checks of checkboxGroups) {
+    if (!checks.question || checkedText(checks)) continue;
+    const answer = isConsent(checks.question, checks.label)
+      ? undefined
+      : (findAnswer(checks.question) ?? profileAnswerFor(checks.question));
+    const picks =
+      answer === undefined
+        ? []
+        : String(answer)
+            .split(/;\s*/)
+            .map((part) => pickChoice(checks.boxes, part, (box) => [checkboxLabel(box)]))
+            .filter(Boolean);
+    for (const box of new Set(picks)) {
+      box.click();
+      if (!box.checked) box.checked = true;
+      notify(box);
+    }
+    if (picks.length) filled++;
+    else unanswered.push([checks.boxes[0], checks.question]);
+  }
+
+  // Oracle lists experience as saved items: "Add Experience" opens an editor that is saved as one item.
+  // Only an empty list is filled, so items the applicant imported or added are never duplicated.
+  let experienceOpen = false;
+  const oracleAddExperience = [...document.querySelectorAll('button')].find(
+    (button) =>
+      visible(button) &&
+      /^add experience$/i.test(button.textContent.trim()) &&
+      /apply-flow-profile-item/.test(button.className) &&
+      !/footer/.test(button.className),
+  );
+  const experienceBlock = oracleAddExperience?.closest('.standard-apply-flow-profile-item');
+  if (experienceBlock && !experienceBlock.querySelector('.apply-flow-profile-item-tile')) {
+    const monthNames = [
+      'january',
+      'february',
+      'march',
+      'april',
+      'may',
+      'june',
+      'july',
+      'august',
+      'september',
+      'october',
+      'november',
+      'december',
+    ];
+    const monthMatch = (month) => (option) => {
+      const text = normalize(option.textContent);
+      return [
+        monthNames[month - 1],
+        monthNames[month - 1].slice(0, 3),
+        String(month),
+        String(month).padStart(2, '0'),
+      ].includes(text);
+    };
+    const chooseMonth = async ([monthField, yearField], value) => {
+      const [, year, month] = String(value ?? '').match(/^(\d{4})-(\d{2})/) ?? [];
+      if (!year || !monthField || !yearField) return;
+      await chooseComboboxOption(monthField, String(Number(month)), { match: monthMatch(Number(month)) });
+      await chooseComboboxOption(yearField, year, { match: (option) => option.textContent.trim() === year });
+    };
+    for (const entry of workHistory) {
+      oracleAddExperience.click();
+      let editor;
+      for (let attempt = 0; attempt < 20 && !editor; attempt++) {
+        await sleep(150);
+        editor = experienceBlock
+          .querySelector('input[name="employerName"]')
+          ?.closest('.standard-apply-flow-profile-item');
+      }
+      if (!editor) break;
+      const input = (name) => editor.querySelector(`[name="${name}"]`);
+      if (entry.employer) setValue(input('employerName'), entry.employer);
+      if (entry.title) setValue(input('jobTitle'), entry.title);
+      await chooseMonth(editor.querySelectorAll('input[name="startDate"]'), entry.startMonth);
+      const currentJob = editor.querySelector(
+        'input[type="checkbox"][name*="currentJob" i], input[type="checkbox"][id*="currentJob" i]',
+      );
+      if (entry.current && currentJob && !currentJob.checked) currentJob.click();
+      if (!entry.current) await chooseMonth(editor.querySelectorAll('input[name="endDate"]'), entry.endMonth);
+      const [city, ...rest] = String(entry.location ?? '')
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const country = rest.at(-1);
+      if (city && input('employerCity')) setValue(input('employerCity'), city);
+      if (country && input('countryCode')) await chooseComboboxOption(input('countryCode'), country);
+      if (entry.description && input('responsibilities')) setValue(input('responsibilities'), entry.description);
+      const save = [...editor.querySelectorAll('button')].find(
+        (button) => /footer/.test(button.className) && /^add experience$/i.test(button.textContent.trim()),
+      );
+      save?.click();
+      let closed = false;
+      for (let attempt = 0; attempt < 20 && !closed; attempt++) {
+        await sleep(150);
+        closed = !experienceBlock.querySelector('input[name="employerName"]');
+      }
+      // The editor stays open when Oracle rejects something: the applicant finishes it.
+      if (!closed) {
+        experienceOpen = true;
+        break;
+      }
+      filled++;
+    }
   }
 
   // Highlight required questions that are still empty so the applicant can answer them.
   const isRequired = (field) =>
     field.required ||
     field.getAttribute('aria-required') === 'true' ||
+    labelMarkedRequired(containerLabel(field)) ||
     (field.type === 'radio' &&
       fields.some(([other]) => other.type === 'radio' && other.name === field.name && other.required));
   const isEmpty = (field) =>
@@ -551,16 +876,25 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
   for (const [field, question] of unanswered) {
     field.setAttribute('data-alfred-question', question);
     const target =
-      field.type === 'radio'
-        ? (field.closest('fieldset, [role="radiogroup"]') ?? field)
+      field.type === 'radio' || field.type === 'checkbox'
+        ? groupBox(field)
         : isCombobox(field)
           ? comboboxControl(field)
           : field;
     target.style.setProperty('outline', '3px solid #d97706');
     target.style.setProperty('outline-offset', '2px');
   }
-  const missingRequired = fields
-    .filter(([field]) => fieldVisible(field) && isRequired(field) && isEmpty(field))
+  const missingRequired = [
+    ...fields,
+    ...toggleGroups
+      .filter((toggle) => labelMarkedRequired(toggle.label) && !pressedText(toggle))
+      .map((toggle) => [toggle.group]),
+  ]
+    .filter(
+      ([field]) =>
+        toggleGroups.some((toggle) => toggle.group === field) ||
+        (fieldVisible(field) && isRequired(field) && isEmpty(field)),
+    )
     .filter(
       ([field], index, list) =>
         field.type !== 'radio' ||
@@ -584,6 +918,11 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
   const stepButton = navigation.find(isStepButton);
   const finalButton = navigation.find(isApplicationSubmit);
 
+  if (experienceOpen) {
+    return result('needs-input', summary + ' Finish the experience Alfred opened and save it, then run Alfred again.', {
+      learned,
+    });
+  }
   if (missingRequired.length) {
     return result('needs-input', summary + askMessage(missingRequired.length), { learned });
   }
@@ -886,7 +1225,9 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       const answer = answerIn(box);
       if (!answer) continue;
       const question = box.getAttribute('data-alfred-question');
-      if (!learnedHere.some((entry) => entry.question === question)) learnedHere.push({ question, answer });
+      // Consent is the applicant's to give on every application: never remember it.
+      const consent = consentQuestion.test(normalize(`${question} ${answer}`));
+      if (!consent && !learnedHere.some((entry) => entry.question === question)) learnedHere.push({ question, answer });
       box.removeAttribute('data-alfred-question');
       box.style.removeProperty('outline');
       box.style.removeProperty('outline-offset');
@@ -1238,18 +1579,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         await fillAll(boxesIn(panelOf(headings()[index])), (question) => answerFor(entries[index], question));
       }
     }
-    const work = [
-      {
-        title: details.title,
-        employer: details.employer,
-        location: details.jobLocation,
-        startMonth: details.jobStartMonth,
-        endMonth: details.jobEndMonth,
-        current: details.currentJob === true,
-        description: details.jobDescription,
-      },
-      ...(applicant.workHistory ?? []),
-    ].filter((entry) => entry.title || entry.employer);
+    const work = workHistory;
     const education = [
       {
         educationDegree: details.educationDegree,

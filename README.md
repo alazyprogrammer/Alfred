@@ -40,7 +40,7 @@ Run `npm install` once. The content script is written as modules in `extension/c
 
 ## Test pages
 
-`test/pages/multistep.html`, `singlepage.html`, `combobox.html` (Greenhouse-style dropdowns), `common-questions.html`, `self-identification.html`, `embedded.html` and `workday.html` are local practice forms. `test/pages/extension-pages.html?page=profile` (or `?page=popup`) opens the extension's own pages with stand-in Chrome APIs. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/pages/`. They import `extension/content/application.js` directly and do not send data anywhere.
+`test/pages/multistep.html`, `singlepage.html`, `combobox.html` (Greenhouse-style dropdowns), `common-questions.html`, `self-identification.html`, `embedded.html`, `workday.html`, `ashby.html`, `lever.html` and `oracle.html` are local practice forms. `test/pages/extension-pages.html?page=profile` (or `?page=popup`) opens the extension's own pages with stand-in Chrome APIs. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/pages/`. They import `extension/content/application.js` directly and do not send data anywhere.
 
 ## Install locally
 
