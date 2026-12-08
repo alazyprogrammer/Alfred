@@ -223,11 +223,19 @@ export function suggestWorkHistory(rawLines) {
       if (!isHeaderLine(employer) || !jobTitle.test(title)) continue;
     }
     if (start <= (roles.at(-1)?.dateIndex ?? -1)) continue;
+    // "Bengaluru, India" beside the dates or on a line of the role's header.
+    const place = location.test(inline)
+      ? inline
+      : work
+          .slice(Math.max(0, start - 1), index)
+          .map((part) => part.trim())
+          .find((part) => location.test(part));
     roles.push({
       start,
       dateIndex: index,
       title,
       employer,
+      location: place ?? '',
       startMonth: toMonth(dates[1]),
       endMonth: toMonth(dates[2]),
       current: /^(present|current|now)$/i.test(dates[2]),
@@ -301,10 +309,76 @@ function resumeSection(rawLines, heading) {
   return lines.slice(start + 1, end < 0 ? undefined : end);
 }
 
+// Split a skills line at separators outside brackets: "AWS (Lambda, SNS), Azure" is two parts, not three.
+function splitOutsideBrackets(line) {
+  const parts = [];
+  let depth = 0;
+  let part = '';
+  for (const char of line) {
+    if ('([{'.includes(char)) depth++;
+    if (')]}'.includes(char)) depth = Math.max(0, depth - 1);
+    if (depth === 0 && ',;|•▪◦●'.includes(char)) {
+      parts.push(part);
+      part = '';
+    } else part += char;
+  }
+  return [...parts, part];
+}
+
+// "AWS (Lambda, SNS)" gives AWS, Lambda and SNS. "Amazon CloudWatch (metrics, logs)" gives Amazon CloudWatch:
+// lowercase words in brackets describe the skill rather than name other skills.
+function skillsIn(part) {
+  const bracketed = part.match(/^(.*?)\s*[([{](.*)[)\]}]\s*$/);
+  if (!bracketed) return [part];
+  const named = bracketed[2]
+    .split(/[,;/]/)
+    .map((item) => item.trim())
+    .filter((item) => /^[\p{Lu}\p{N}]/u.test(item));
+  return [bracketed[1], ...named];
+}
+
 export function suggestSkills(rawLines) {
   const lines = resumeSection(rawLines, /^(?:technical |core |professional )?skills:?$/i);
-  return lines
-    .flatMap((line) => line.replace(/^[^:]{1,32}:\s*/, '').split(/[,;|•▪◦●]/))
-    .map((skill) => skill.replace(/^[*-]\s+/, '').trim())
+  const skills = lines
+    .flatMap((line) => splitOutsideBrackets(line.replace(/^[^:]{1,32}:\s*/, '')))
+    .flatMap((part) => skillsIn(part.replace(/^[*-]\s+/, '').trim()))
+    .map((skill) => skill.trim())
     .filter((skill) => /^[\p{L}\p{N}]/u.test(skill) && skill.length <= 45 && skill.split(/\s+/).length <= 6);
+  return [...new Set(skills)];
+}
+
+const sameEmployer = (a, b) =>
+  String(a ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim() ===
+  String(b ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/** True when a saved job has no location. */
+export const missingJobLocations = (applicant) =>
+  Boolean(applicant?.details?.employer && !applicant.details.jobLocation) ||
+  (applicant?.workHistory ?? []).some((entry) => entry.employer && !entry.location);
+
+/**
+ * Fills empty job locations from the roles read out of the résumé, matched by employer.
+ * Returns the updated applicant, or undefined when nothing changed. Locations already saved are kept.
+ */
+export function withJobLocations(applicant, roles) {
+  const locationOf = (employer) =>
+    roles.find((role) => role.location && sameEmployer(role.employer, employer))?.location;
+  let changed = false;
+  const details = { ...applicant.details };
+  if (details.employer && !details.jobLocation && locationOf(details.employer)) {
+    details.jobLocation = locationOf(details.employer);
+    changed = true;
+  }
+  const workHistory = (applicant.workHistory ?? []).map((entry) => {
+    if (!entry.employer || entry.location || !locationOf(entry.employer)) return entry;
+    changed = true;
+    return { ...entry, location: locationOf(entry.employer) };
+  });
+  return changed ? { ...applicant, details, workHistory } : undefined;
 }

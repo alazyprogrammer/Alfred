@@ -30,6 +30,12 @@ test('relocation assistance is left to the applicant', () => {
 test('past employers answer "worked here before"', () => {
   assert.equal(ask('Have you previously worked for Acme?'), 'Yes');
   assert.equal(ask('Have you ever been employed by this company before?'), 'No');
+  assert.equal(ask('Were you previously employed with Globex?'), 'No');
+  assert.equal(ask('Were you previously employed with Acme?'), 'Yes');
+  assert.equal(
+    ask('DeclarationAre you legally eligible to work in the country where this position is located?'),
+    'Yes',
+  );
 });
 
 test('office questions follow the work arrangement', () => {

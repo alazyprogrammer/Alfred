@@ -3,6 +3,7 @@
 
 /** @type {Record<string, string>} profile key → "|"-separated normalized names */
 export const aliases = {
+  prefix: 'prefix|name prefix|salutation|honorific',
   firstName: 'given name|first name|firstname|fname|preferred first name|preferred name',
   lastName: 'family name|last name|lastname|surname|lname|preferred last name',
   fullName: 'name|full name|your name|candidate name|applicant name|legal name',

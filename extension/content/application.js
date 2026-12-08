@@ -1,10 +1,12 @@
 // Fills the application form on the page. Bundled into dist/content.js and run in the page by the popup.
+import { addressFields, namePrefix } from '../shared/address.js';
 import { fieldKeys } from '../shared/aliases.js';
 import { createChoiceMatcher } from '../shared/choice-matcher.js';
 import { createIntents, disclosure, referralQuestion } from '../shared/intents.js';
 import { labelPatterns } from '../shared/label-patterns.js';
 import { normalize, sameText } from '../shared/normalize.js';
 import { createAnswerer } from '../shared/resolvers.js';
+import { workdayIllegal, workdaySafe } from '../shared/workday-text.js';
 
 // It returns { state, message, learned } where state is one of:
 //   'advanced'    filled this step and moved to the next one (the popup runs it again)
@@ -367,6 +369,8 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     option?.textContent.match(/\+(\d{1,3})\b/)?.[1] ?? option?.value.match(/^\+?(\d{1,3})$/)?.[1];
   const phoneField = fields.find(([, key]) => key === 'phone')?.[0];
   const codeField = fields.find(([, key]) => key === 'phoneCountryCode')?.[0];
+  /** @type {Record<string, string>} */
+  const address = addressFields(details, keys);
   const savedPhone = details.phone ?? '';
   const internationalPhone = savedPhone.startsWith('+') ? savedPhone.replace(/\D/g, '') : '';
   let phoneValue = savedPhone;
@@ -503,13 +507,15 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       continue;
     }
 
-    const fallback = { addressLine1: 'address1', addressLine2: 'address2' }[key];
+    // A prefix can come from gender. Address parts are spread over the address fields this form has.
     const saved =
       key === 'phone'
         ? phoneValue
         : key === 'phoneCountryCode'
           ? codeOption
-          : details[key] || (fallback && !keys.has(fallback) ? details[fallback] : '');
+          : Object.hasOwn(address, key)
+            ? address[key]
+            : details[key] || (key === 'prefix' ? (namePrefix(details) ?? '') : '');
     const values = Array.isArray(saved) ? saved : [saved];
     let value = values.filter(Boolean).join(', ');
     if (!value) continue;
@@ -890,7 +896,10 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     async function chooseFromList(button, answer, loose) {
       press(button);
       const items = await waitFor(() => {
-        const list = [...document.querySelectorAll('[role="listbox"]')].filter(visible).at(-1);
+        // Chosen values in other fields are listboxes too ("India (+91)" under Country Phone Code); skip them.
+        const list = [...document.querySelectorAll('[role="listbox"]')]
+          .filter((candidate) => visible(candidate) && !candidate.matches('[data-automation-id="selectedItemList"]'))
+          .at(-1);
         const found = list
           ? [...list.querySelectorAll('[role="option"]')]
               .filter(visible)
@@ -916,8 +925,21 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       const before = chosenIn(box).length;
       press(input);
       input.focus();
+      input.select?.();
       if (!document.execCommand('insertText', false, answer)) setValue(input, answer) || notify(input);
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+      // Workday searches when Enter is released, and picks the result itself when only one matches.
+      const enter = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+      input.dispatchEvent(new KeyboardEvent('keydown', enter));
+      input.dispatchEvent(new KeyboardEvent('keyup', enter));
+      // The unfiltered list stays on screen until the results arrive, so give the search a moment.
+      await sleep(600);
+      await waitFor(
+        () =>
+          ![...document.querySelectorAll('[data-automation-id="promptOption"], [role="option"], [role="status"]')].some(
+            (item) => visible(item) && /^(searching|loading)/i.test(clean(item.textContent)),
+          ) || undefined,
+        20,
+      );
       // A choice can be a category ("Job Board") that opens its own list ("LinkedIn").
       for (let depth = 0; depth < 3; depth++) {
         const items = await waitFor(() => {
@@ -926,7 +948,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
               '[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]',
             ),
           ]
-            .filter(visible)
+            .filter((option) => visible(option) && !option.closest('[data-automation-id="selectedItemList"]'))
             .filter(
               (option) =>
                 clean(option.textContent) && !/^(no items|searching|loading)/i.test(clean(option.textContent)),
@@ -934,6 +956,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
           return found.length ? found : undefined;
         }, 20);
         if (!items) break;
+        if (chosenIn(box).length > before) break;
         const choice =
           pickChoice(items, answer, (option) => [clean(option.textContent)]) ??
           (loose
@@ -946,7 +969,15 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         if (chosenIn(box).length > before) break;
       }
       pressEscape();
-      return chosenIn(box).length > before;
+      const chosen = chosenIn(box).length > before;
+      // Leave no search text behind, or the next pass would type after it.
+      if (!chosen && input.value) {
+        input.focus();
+        input.select?.();
+        if (!document.execCommand('delete')) setValue(input, '') || notify(input);
+        input.blur();
+      }
+      return chosen;
     }
     async function chooseRadio(box, answer) {
       const radios = [...box.querySelectorAll('input[type="radio"]')];
@@ -956,9 +987,11 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       if (!choice.checked) press(choice);
       return choice.checked;
     }
+    // Workday checks a date when focus leaves the whole date, and keeps an "Invalid Date" error from a half-typed
+    // one ("01/") even after the year arrives. So type every part, moving focus inside the date, and leave once.
     function fillDate(box, value) {
       const [year, month, day] = String(value).split('-');
-      let any = false;
+      let last;
       for (const [part, number, width] of [
         ['Month', month, 2],
         ['Day', day, 2],
@@ -969,9 +1002,18 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
             `[data-automation-id^="dateSection${part}"] input, input[data-automation-id^="dateSection${part}"]`,
           ) ?? box.querySelector(`input[aria-label*="${part}" i]`);
         if (!input || !number || (input.value && /\d/.test(input.value))) continue;
-        any = typeInto(input, String(Number(number)).padStart(width, '0')) || any;
+        const text = String(Number(number)).padStart(width, '0');
+        input.focus();
+        input.select?.();
+        if (
+          !document.execCommand('insertText', false, text) ||
+          input.value.replace(/^0+/, '') !== text.replace(/^0+/, '')
+        )
+          setValue(input, text) || notify(input);
+        last = input;
       }
-      return any;
+      last?.blur();
+      return Boolean(last);
     }
     function attachResume(box) {
       const resume = applicant.resume;
@@ -1005,6 +1047,13 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     }
     const today = new Date();
     const todayValue = [today.getFullYear(), today.getMonth() + 1, today.getDate()].join('-');
+    // Workday asks for Address Line 1, and usually Line 2.
+    function workdayAddress() {
+      const line2 = [...document.querySelectorAll('label, legend')].some((label) =>
+        /^address line 2\b/.test(normalize(label.textContent ?? '')),
+      );
+      return addressFields(details, line2 ? ['addressLine1', 'addressLine2'] : ['addressLine1']);
+    }
     function profileAnswer(question) {
       const text = normalize(question);
       const named = {
@@ -1014,8 +1063,9 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         'family name': details.lastName,
         'last name': details.lastName,
         name: details.fullName,
-        'address line 1': details.addressLine1 || details.address1,
-        'address line 2': details.addressLine2 || details.address2,
+        prefix: namePrefix(details),
+        'address line 1': workdayAddress().addressLine1,
+        'address line 2': workdayAddress().addressLine2,
         city: details.city,
         state: details.region,
         province: details.region,
@@ -1034,7 +1084,8 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         'email address': details.email,
         date: todayValue,
       };
-      if (Object.hasOwn(named, text)) return named[text];
+      // A profile value wins; when the profile has none, an answer the applicant gave before still counts.
+      if (Object.hasOwn(named, text)) return named[text] || findAnswer(question);
       const key =
         fieldKeys.get(text) ??
         fieldKeys.get(text.replaceAll(' ', '')) ??
@@ -1050,15 +1101,38 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
     }
 
     // Fill one container. Returns true when it holds an answer afterwards.
+    // Skills are many answers in one search box: add each saved skill that is not there yet.
+    async function fillSkills(box) {
+      const have = new Set(chosenIn(box).map(normalize));
+      const skills = [...new Set((details.skills ?? []).map((skill) => String(skill).trim()).filter(Boolean))];
+      for (const skill of skills.slice(0, 30)) {
+        if (have.has(normalize(skill))) continue;
+        if (await chooseFromSearch(box, skill, false)) {
+          filledHere++;
+          have.add(normalize(skill));
+        }
+      }
+      return chosenIn(box).length > 0 || !requiredIn(box);
+    }
+
     async function fillBox(box, answerFor) {
       const kind = kindOf(box);
       if (!kind) return true;
+      if (kind === 'search' && /\bskills?\b/i.test(questionIn(box))) return fillSkills(box);
       if (kind === 'file')
         return (
           attachResume(box) ||
           Boolean(box.querySelector('[data-automation-id="file-upload-item"], [data-automation-id="fileName"]')) ||
           !applicant.resume
         );
+      // Text already in a field that Workday will reject ("Contains illegal characters"): swap those characters.
+      if (kind === 'text') {
+        const input = box.querySelector('textarea, input[type="text"], input:not([type])');
+        if (input && !isSearch(input) && workdayIllegal.test(input.value)) {
+          typeInto(input, workdaySafe(input.value));
+          filledHere++;
+        }
+      }
       if (answerIn(box)) {
         if (normalize(questionIn(box)) === 'country phone code')
           phoneCode = answerIn(box).match(/\+(\d{1,3})/)?.[1] ?? phoneCode;
@@ -1100,7 +1174,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
         const input = box.querySelector(
           'textarea, input[type="text"], input[type="email"], input[type="tel"], input:not([type])',
         );
-        ok = Boolean(input) && !isSearch(input) && typeInto(input, answer);
+        ok = Boolean(input) && !isSearch(input) && typeInto(input, workdaySafe(answer));
       }
       if (ok) filledHere++;
       return ok;
@@ -1168,6 +1242,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       {
         title: details.title,
         employer: details.employer,
+        location: details.jobLocation,
         startMonth: details.jobStartMonth,
         endMonth: details.jobEndMonth,
         current: details.currentJob === true,
@@ -1189,6 +1264,7 @@ export async function runApplication(applicant, submit, expectedUrl, options = {
       const text = normalize(question);
       if (/^job title$|^title$/.test(text)) return entry.title;
       if (/^company$|^employer$/.test(text)) return entry.employer;
+      if (/^(job )?location$/.test(text)) return entry.location;
       if (/currently work here/.test(text)) return entry.current === true;
       if (/^from$|^start date$/.test(text)) return months(entry.startMonth);
       if (/^to$|^end date$/.test(text)) return entry.current ? undefined : months(entry.endMonth);

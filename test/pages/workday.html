@@ -46,8 +46,8 @@
         <button type="button" aria-haspopup="listbox" aria-labelledby="${id}-l">Select One</button></div>`);
       const button = box.querySelector('button');
       button.addEventListener('click', () => {
-        document.querySelectorAll('[role="listbox"]').forEach((open) => open.remove());
-        const menu = el(`<ul role="listbox">${['Select One', ...options].map((option) => `<li role="option">${option}</li>`).join('')}</ul>`);
+        document.querySelectorAll('[role="listbox"].menu').forEach((open) => open.remove());
+        const menu = el(`<ul role="listbox" class="menu">${['Select One', ...options].map((option) => `<li role="option">${option}</li>`).join('')}</ul>`);
         menu.addEventListener('click', (event) => {
           const option = event.target.closest('[role="option"]');
           if (!option) return;
@@ -63,7 +63,7 @@
     function search(label, tree, required = false) {
       const id = 'f' + uid++;
       const box = el(`<div data-automation-id="formField-${id}"><label for="${id}">${label}${req(required)}</label>
-        <div data-automation-id="selectedItemList"></div>
+        <div data-automation-id="selectedItemList" role="listbox"></div>
         <div data-automation-id="multiselectInputContainer"><input id="${id}" data-automation-id="searchBox" placeholder="Search"></div></div>`);
       const input = box.querySelector('input');
       const leaves = Object.entries(tree).flatMap(([name, children]) => children ? children : [name]);
@@ -75,17 +75,25 @@
           if (!option) return;
           const name = option.textContent;
           if (tree[name]) return show(tree[name]);
-          box.querySelector('[data-automation-id="selectedItemList"]').append(el(`<div data-automation-id="selectedItem">${name}</div>`));
+          box.querySelector('[data-automation-id="selectedItemList"]').append(el(`<div data-automation-id="selectedItem" role="option">${name}</div>`));
           input.value = '';
           menu.remove();
         });
         document.body.append(menu);
       };
       input.addEventListener('click', () => show(Object.keys(tree)));
-      input.addEventListener('keydown', (event) => {
+      // Like Workday: the search runs when Enter is released, and a single match is chosen at once.
+      input.addEventListener('keyup', (event) => {
         if (event.key !== 'Enter') return;
         const wanted = input.value.toLowerCase();
-        show(leaves.filter((item) => item.toLowerCase().includes(wanted)));
+        const found = leaves.filter((item) => item.toLowerCase().includes(wanted));
+        if (found.length === 1) {
+          document.querySelectorAll('.prompt').forEach((open) => open.remove());
+          box.querySelector('[data-automation-id="selectedItemList"]').append(el(`<div data-automation-id="selectedItem" role="option">${found[0]}</div>`));
+          input.value = '';
+          return;
+        }
+        setTimeout(() => show(found), 300);
       });
       return box;
     }
@@ -94,10 +102,17 @@
       return el(`<fieldset data-automation-id="formField-${id}"><legend>${label}${req(required)}</legend>
         ${options.map((option, index) => `<label><input type="radio" name="${id}" value="${index}"> ${option}</label>`).join('')}</fieldset>`);
     }
+    // Like Workday: the date is checked when focus leaves it, and an "Invalid Date" error stays until Next.
     function date(label, parts = ['Month', 'Year'], required = false) {
       const id = 'f' + uid++;
-      return el(`<div data-automation-id="formField-${id}"><label>${label}${req(required)}</label>
+      const box = el(`<div data-automation-id="formField-${id}"><label>${label}${req(required)}</label>
         ${parts.map((part) => `<input data-automation-id="dateSection${part}-input" role="spinbutton" aria-label="${part}" size="4">`).join(' ')}</div>`);
+      box.addEventListener('focusout', (event) => {
+        if (box.contains(event.relatedTarget)) return;
+        const inputs = [...box.querySelectorAll('input')];
+        if (inputs.some((input) => input.value) && inputs.some((input) => !input.value)) box.dataset.invalidDate = 'true';
+      });
+      return box;
     }
     function checkbox(label) {
       const id = 'f' + uid++;
@@ -161,19 +176,21 @@
         page.append(search('How Did You Hear About Us?', { 'Job Board': ['LinkedIn Jobs', 'Indeed', 'Naukri'], 'Company Website': null, 'Referral': null }, true),
           radios('Have you previously worked for NVIDIA as an employee or contractor?', ['Yes', 'No'], true),
           list('Country', ['India', 'United States of America', 'Canada'], true),
+          list('Prefix', ['Dr.', 'Miss', 'Mr.', 'Mrs.', 'Mx.'], true),
           text('Given Name(s)', true), text('Family Name', true),
-          text('Address Line 1', true), text('City', true),
-          list('State', ['Karnataka', 'Maharashtra', 'Tamil Nadu'], true), text('Postal Code', true),
+          text('Address Line 1', true), text('Address Line 2'), text('City', true),
+          list('State', ['Karnātaka', 'Kerala', 'Mahārāshtra', 'Tamil Nādu'], true), text('Postal Code', true),
           text('Email Address'), list('Phone Device Type', ['Home', 'Mobile', 'Work'], true),
           search('Country Phone Code', { 'India (+91)': null, 'United States of America (+1)': null, 'Indonesia (+62)': null }, true),
           text('Phone Number', true), next());
       }
       if (name === 'My Experience') {
         page.append(
-          repeating('Work Experience', () => [text('Job Title', true), text('Company', true), text('Location'),
+          repeating('Work Experience', () => [text('Job Title', true), text('Company', true), text('Location', true),
             checkbox('I currently work here'), date('From', ['Month', 'Year'], true), date('To', ['Month', 'Year']), text('Role Description', false, true)]),
           repeating('Education', () => [text('School or University', true), list('Degree', ["Bachelor's Degree", "Master's Degree", 'Doctorate'], true),
             search('Field of Study', { 'Computer Science': null, 'Computer Engineering': null, 'Electrical Engineering': null }), date('From', ['Year']), date('To (Actual or Expected)', ['Year'])]),
+          search('Type to Add Skills', { Java: null, JavaScript: null, 'Spring Boot': null, React: null, 'React Native': null, Python: null }),
           repeating('Websites', () => [text('URL', true)]),
           el(`<div data-automation-id="formField-resume"><label>Resume/CV</label><input type="file" data-automation-id="file-upload-input-ref"></div>`),
           text('LinkedIn Profile'), next());
@@ -182,6 +199,7 @@
         page.append(list('Are you legally authorized to work in the country in which this job is located?', ['Yes', 'No'], true),
           list('Will you now or in the future require sponsorship for employment visa status?', ['Yes', 'No'], true),
           list('Are you willing to relocate?', ['Yes', 'No'], true),
+          list('Were you previously employed with Globex?', ['Yes', 'No'], true),
           text('Describe a project you are proud of.', true, true), next());
       }
       if (name === 'Voluntary Disclosures') {
@@ -207,6 +225,15 @@
         });
         if (empty.length) {
           page.prepend(el(`<div data-automation-id="errorMessage">${empty.length} required field(s) are missing.</div>`));
+          return;
+        }
+        // Like Workday: text with < > [ ] " { } \ is rejected.
+        if ([...page.querySelectorAll('input[type="text"], input:not([type]), textarea')].some((input) => /[<>[\]"{}\\]/.test(input.value))) {
+          page.prepend(el(`<div data-automation-id="errorMessage">Contains illegal characters</div>`));
+          return;
+        }
+        if (page.querySelector('[data-invalid-date]')) {
+          page.prepend(el(`<div data-automation-id="errorMessage">Invalid Date</div>`));
           return;
         }
         step++;

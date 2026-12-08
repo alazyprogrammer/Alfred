@@ -6,6 +6,8 @@ test('normalize splits camel case and drops punctuation', () => {
   assert.equal(normalize('LinkedIn URL*'), 'linked in url');
   assert.equal(normalize('  E-mail   Address '), 'e mail address');
   assert.equal(normalize(undefined), '');
+  assert.equal(normalize('Karnātaka'), 'karnataka');
+  assert.equal(normalize('Résumé'), 'resume');
 });
 
 test('sameText ignores case and punctuation', () => {

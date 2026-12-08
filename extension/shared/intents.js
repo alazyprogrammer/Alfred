@@ -28,7 +28,7 @@ export const disclosure = (value) =>
  * @returns {Intent[]}
  */
 export function createIntents({ details, employers = [], pageText = '' }) {
-  const pastEmployers = employers.map(normalize).filter(Boolean);
+  const pastEmployers = [...employers, details.employer ?? ''].map(normalize).filter(Boolean);
   const page = normalize(pageText);
   const workMode = (details.workMode ?? []).map(normalize);
   return [
@@ -52,7 +52,7 @@ export function createIntents({ details, employers = [], pageText = '' }) {
     [referralQuestion, () => details.referralSource],
     // "Have you worked for <company> before?": yes only if a past employer is named in the question or the page.
     [
-      /\b(previously|ever|formerly)\b.*\b(employed|worked) (at|for|by)\b|\b(employed|worked) (at|for|by)\b.*\b(previously|before)\b|\bformer employee\b|\bcurrent or former\b/,
+      /\b(previously|ever|formerly|earlier)\b.*\b(employed|worked) (at|for|by|with)\b|\b(employed|worked) (at|for|by|with)\b.*\b(previously|before|earlier|in the past)\b|\bformer employee\b|\bcurrent or former\b/,
       (question) =>
         pastEmployers.length
           ? yesNo(

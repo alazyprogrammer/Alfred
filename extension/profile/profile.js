@@ -11,6 +11,7 @@ import { backupKeys, createBackup, describeBackup, readBackup } from './backup.j
 
 const sections = {
   Contact: [
+    ['prefix', 'Prefix (Mr., Ms., Dr.)'],
     ['firstName', 'First name'],
     ['lastName', 'Last name'],
     ['email', 'Email', 'email'],
@@ -29,6 +30,7 @@ const sections = {
   Work: [
     ['employer', 'Current or most recent employer'],
     ['title', 'Current or most recent job title'],
+    ['jobLocation', 'Job location (city, country)'],
     ['experience', 'Years of experience'],
   ],
   Education: [
@@ -282,6 +284,7 @@ function addWorkEntry(entry) {
     [
       ['employer', 'Employer', 'text'],
       ['title', 'Job title', 'text'],
+      ['location', 'Location (city, country)', 'text'],
       ['startMonth', 'Start month', 'month'],
       ['endMonth', 'End month', 'month'],
     ],
@@ -566,6 +569,7 @@ function replaceImportedWork(roles, experience) {
   const primary = roles.find(({ current }) => current) ?? roles[0];
   fields.get('employer').value = primary.employer;
   fields.get('title').value = primary.title;
+  fields.get('jobLocation').value = primary.location ?? '';
   fields.get('experience').value = experience ?? '';
   primaryRole.startMonth.value = primary.startMonth;
   primaryRole.endMonth.value = primary.endMonth;

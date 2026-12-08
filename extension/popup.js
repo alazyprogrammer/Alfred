@@ -1,5 +1,6 @@
 import { readJobPage } from './content/page-context.js';
 import { describeJob, findApplication, isSkipped, jobKey, today } from './shared/jobs.js';
+import { missingJobLocations, readResume, suggestWorkHistory, withJobLocations } from './shared/resume.js';
 
 const fill = document.querySelector('#fill');
 const apply = document.querySelector('#apply');
@@ -174,13 +175,24 @@ async function run(submit) {
   fill.disabled = apply.disabled = true;
   status.textContent = 'Checking application…';
   try {
-    const { applicant, answers: storedAnswers } = await chrome.storage.local.get(['applicant', 'answers']);
+    let { applicant, answers: storedAnswers } = await chrome.storage.local.get(['applicant', 'answers']);
     let answers = storedAnswers ?? [];
-    const details = applicant?.details ?? {};
-    if (!applicant || (!applicant.resume && !Object.values(details).some(Boolean))) {
+    if (!applicant || (!applicant.resume && !Object.values(applicant.details ?? {}).some(Boolean))) {
       status.textContent = 'Save your applicant profile first.';
       return;
     }
+    // Profiles saved before job locations existed: take them from the saved résumé once.
+    if (applicant.resume?.base64 && missingJobLocations(applicant)) {
+      try {
+        const bytes = Uint8Array.from(atob(applicant.resume.base64), (character) => character.charCodeAt(0));
+        const updated = withJobLocations(applicant, suggestWorkHistory((await readResume(bytes)).lines));
+        if (updated) {
+          applicant = updated;
+          await chrome.storage.local.set({ applicant });
+        }
+      } catch {}
+    }
+    const details = applicant.details ?? {};
     for (let step = 1; step <= maxSteps; step++) {
       // After a step, the next page may still be loading: give it a few seconds.
       let result;

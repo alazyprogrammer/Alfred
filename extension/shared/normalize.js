@@ -3,11 +3,14 @@
 
 /**
  * Lower-case words separated by single spaces: "LinkedIn URL*" becomes "linked in url".
+ * Accents are dropped, so "Karnātaka" matches "Karnataka".
  * @param {unknown} value
  * @returns {string}
  */
 export const normalize = (value) =>
   String(value ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
