@@ -1,0 +1,21 @@
+{
+  "name": "alfred",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "watch": "node scripts/build.js --watch",
+    "format": "biome format --write .",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit -p jsconfig.json",
+    "test": "node --test test/unit/",
+    "check": "biome check . && tsc --noEmit -p jsconfig.json && node --test test/unit/ && node scripts/build.js --verify"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

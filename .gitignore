@@ -23,3 +23,6 @@ CLAUDE.md
 
 # Old local preview page
 /preview/
+
+# Dependencies
+node_modules/

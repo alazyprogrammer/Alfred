@@ -1,0 +1,42 @@
+{
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "extension/**/*.js",
+      "extension/**/*.css",
+      "extension/**/*.json",
+      "scripts/**",
+      "test/unit/**",
+      "*.json",
+      "!**/dist",
+      "!**/vendor"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always",
+      "trailingCommas": "all",
+      "arrowParentheses": "always"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "style": {
+        "useTemplate": "off",
+        "noDescendingSpecificity": "off"
+      }
+    }
+  }
+}
