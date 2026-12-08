@@ -12,9 +12,19 @@ Starting in 0.4.0, **Fill application** works through multi-step applications su
 
 Alfred also answers employer questions such as "Will you require visa sponsorship?" or "How many years of experience do you have with Java?" from **Screening answers** in your profile. It matches questions with slightly different wording, and leaves a question for you when it is not confident. You can review, edit and remove saved answers in the profile editor.
 
+## Job search and applications
+
+The profile page has a **Job search** section for your target roles and companies to skip. When Alfred fills an application, it adds the job to **Applications** on the profile page with the status Started. Use **Mark as submitted** in the popup after you submit, or change the status on the profile page. The popup warns you when you open a job you already applied to or a company on your skip list.
+
+**Export job search** saves `alfred-job-search.json` to your Downloads folder. It holds your job search, preferences and applications, and leaves out your contact details and résumé, so you can share it with an assistant that finds jobs for you.
+
+## Backup
+
+Alfred keeps everything in this Chrome profile, and removing Alfred deletes it. On the profile page, **Back up everything** saves `alfred-backup-<date>.json` to your Downloads folder with your profile, résumé, screening answers, job search and applications. **Restore from backup** loads it again, for example after reinstalling Alfred or on another computer. The backup includes your contact details and résumé, so keep it private.
+
 ## Test pages
 
-`test/multistep.html`, `test/singlepage.html` and `test/combobox.html` (Greenhouse-style dropdowns) are local practice forms. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/`. They import `extension/application.js` directly and do not send data anywhere.
+`test/multistep.html`, `test/singlepage.html` and `test/combobox.html` (Greenhouse-style dropdowns) are local practice forms. `test/extension-pages.html?page=profile` (or `?page=popup`) opens the extension's own pages with stand-in Chrome APIs. Serve the project folder (for example `python3 -m http.server 8766`) and open them at `http://127.0.0.1:8766/test/`. They import `extension/application.js` directly and do not send data anywhere.
 
 ## Install locally
 

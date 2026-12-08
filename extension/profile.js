@@ -1,3 +1,5 @@
+import { backupKeys, createBackup, describeBackup, readBackup } from './backup.js';
+import { buildExport, lines, statuses } from './jobs.js';
 import { isGitHubProfile, readResume, suggestEducation, suggestProfile, suggestSkills, suggestWorkHistory } from './resume.js';
 
 const sections = {
@@ -35,11 +37,22 @@ const sections = {
     ['militaryService', 'Have you served in the armed forces?', 'disclosure'],
     ['disability', 'Do you identify as a person with a disability?', 'disclosure'],
   ],
+  // Answers to questions most applications ask, matched by pattern on the page.
+  'Common questions': [
+    ['workAuthorization', 'Authorized to work in your country without restrictions?', 'yesno'],
+    ['sponsorship', 'Will you need visa sponsorship?', 'yesno'],
+    ['relocate', 'Willing to relocate?', 'yesno'],
+    ['over18', 'Are you 18 or older?', 'yesno'],
+    ['backgroundCheck', 'Consent to a background check?', 'yesno'],
+    ['currentCtc', 'Current CTC or salary'],
+    ['referralSource', 'How did you hear about the job? (default answer)'],
+  ],
 };
 
 const selfIdentification = new Set(['ethnicity', 'gender', 'militaryService', 'disability']);
 const selectChoices = {
   disclosure: [['Yes', 'yes'], ['No', 'no'], ['Prefer not to say', 'prefer-not-to-say']],
+  yesno: [['Yes', 'Yes'], ['No', 'No']],
   notice: ['Immediate joinee', '15 days', '30 days', '60 days', '90 days', 'Serving notice']
     .map((option) => [option, option]),
 };
@@ -336,10 +349,129 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// Job search preferences are saved with the profile.
+const targetRoles = document.querySelector('#target-roles');
+const skipCompanies = document.querySelector('#skip-companies');
+
+// The applications log saves each change right away; the popup adds new entries.
+const applicationList = document.querySelector('#application-list');
+const applicationsEmpty = document.querySelector('#applications-empty');
+let applicationsCache = [];
+
+async function saveApplications(applications) {
+  applicationsCache = applications;
+  await chrome.storage.local.set({ applications });
+}
+
+function showApplications(applications) {
+  applicationsCache = applications;
+  applicationsEmpty.hidden = applications.length > 0;
+  applicationList.replaceChildren(...applications.map((entry) => {
+    const row = document.createElement('div');
+    row.className = 'grid application-row';
+    const update = (change) => saveApplications(applicationsCache.map((item) =>
+      item.key === entry.key ? { ...item, ...change } : item));
+    const textInput = (name, key, maxLength) => {
+      const input = document.createElement('input');
+      input.maxLength = maxLength;
+      input.value = entry[key] ?? '';
+      input.addEventListener('change', () => update({ [key]: input.value.trim() }));
+      const label = document.createElement('label');
+      label.append(name, input);
+      return label;
+    };
+    const select = document.createElement('select');
+    for (const status of statuses) select.add(new Option(status, status));
+    select.value = statuses.includes(entry.status) ? entry.status : 'Started';
+    select.addEventListener('change', () => update({ status: select.value }));
+    const statusLabel = document.createElement('label');
+    statusLabel.append('Status', select);
+
+    const meta = document.createElement('p');
+    meta.className = 'meta';
+    const date = document.createElement('span');
+    date.textContent = 'Added ' + entry.date;
+    const link = document.createElement('a');
+    link.href = /^https?:/.test(entry.url) ? entry.url : '#';
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    link.textContent = 'Open posting';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'link';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => {
+      const next = applicationsCache.filter((item) => item.key !== entry.key);
+      saveApplications(next);
+      showApplications(next);
+    });
+    meta.append(date, link, remove);
+    row.append(textInput('Company', 'company', 120), textInput('Role', 'role', 200), statusLabel, meta);
+    return row;
+  }));
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.applications) return;
+  const next = changes.applications.newValue ?? [];
+  if (JSON.stringify(next) !== JSON.stringify(applicationsCache)) showApplications(next);
+});
+
+const exportStatus = document.querySelector('#export-status');
+document.querySelector('#export').addEventListener('click', async () => {
+  const stored = await chrome.storage.local.get(['applicant', 'jobSearch', 'applications']);
+  download('alfred-job-search.json', buildExport(stored));
+  exportStatus.textContent = 'Saved alfred-job-search.json to your Downloads folder. Save the profile first to include unsaved changes.';
+});
+
+function download(name, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// Back up and restore everything Alfred stores.
+const backupStatus = document.querySelector('#backup-status');
+const backupRestore = document.querySelector('#backup-restore');
+document.querySelector('#backup-save').addEventListener('click', async () => {
+  const stored = await chrome.storage.local.get(backupKeys);
+  const backup = createBackup(stored, chrome.runtime.getManifest?.().version ?? '');
+  const summary = describeBackup(backup.data);
+  if (!summary) {
+    backupStatus.textContent = 'There is nothing to back up yet. Save your profile first.';
+    return;
+  }
+  download('alfred-backup-' + new Date().toLocaleDateString('en-CA') + '.json', backup);
+  backupStatus.textContent = 'Saved a backup with ' + summary + ' to your Downloads folder.';
+});
+backupRestore.addEventListener('change', async () => {
+  const file = backupRestore.files[0];
+  backupRestore.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 20_000_000) throw new Error('This file is too large to be an Alfred backup.');
+    const data = readBackup(await file.text());
+    const summary = describeBackup(data);
+    if (!confirm('Restore ' + summary + '? This replaces what Alfred has saved now.')) return;
+    await chrome.storage.local.set(data);
+    backupStatus.textContent = 'Restored ' + summary + '. Reloading…';
+    setTimeout(() => location.reload(), 800);
+  } catch (error) {
+    backupStatus.textContent = error.message || 'Could not restore this backup.';
+  }
+});
+
 refreshButtons();
 try {
-  const { applicant, answers } = await chrome.storage.local.get(['applicant', 'answers']);
+  const { applicant, answers, jobSearch, applications } =
+    await chrome.storage.local.get(['applicant', 'answers', 'jobSearch', 'applications']);
   for (const entry of answers ?? []) addAnswerRow(entry);
+  targetRoles.value = (jobSearch?.roles ?? []).join('\n');
+  skipCompanies.value = (jobSearch?.skipCompanies ?? []).join('\n');
+  showApplications(applications ?? []);
   resume = applicant?.resume;
   for (const [key, input] of fields) input.value = applicant?.details?.[key] ?? '';
   const github = fields.get('github');
@@ -518,8 +650,11 @@ form.addEventListener('submit', async (event) => {
     await chrome.storage.local.set({
       applicant: { details, workHistory, educationHistory, customSkills, resume: nextResume ?? null },
       answers,
+      jobSearch: { roles: lines(targetRoles.value), skipCompanies: lines(skipCompanies.value) },
     });
     resume = nextResume;
+    targetRoles.value = lines(targetRoles.value).join('\n');
+    skipCompanies.value = lines(skipCompanies.value).join('\n');
     upload.value = '';
     showResume();
     status.textContent = 'Profile saved.';

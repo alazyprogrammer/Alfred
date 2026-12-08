@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Alfred — Job Applications",
-  "version": "0.4.0",
-  "description": "Save an applicant profile, fill multi-step job applications, and remember your answers to screening questions.",
+  "version": "0.5.0",
+  "description": "Save an applicant profile, fill multi-step job applications, remember screening answers, and track the jobs you apply to.",
   "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*"],
   "action": { "default_title": "Alfred", "default_popup": "popup.html" },
   "options_ui": { "page": "profile.html", "open_in_tab": true }
 }

@@ -21,6 +21,14 @@
         <label id="remove-label" hidden><input type="checkbox" id="remove-resume"> Remove saved résumé</label>
       </fieldset>
       <div id="sections"></div>
+      <fieldset id="job-search">
+        <legend>Job search</legend>
+        <p>Alfred uses these to find jobs for you. Your preferred location, work arrangement and employment type above also apply.</p>
+        <div class="grid">
+          <label>Target roles (one per line)<textarea id="target-roles" rows="4" maxlength="2000" placeholder="Senior Software Engineer&#10;Senior Backend Engineer"></textarea></label>
+          <label>Companies to skip (one per line)<textarea id="skip-companies" rows="4" maxlength="2000" placeholder="Your current employer"></textarea></label>
+        </div>
+      </fieldset>
       <fieldset id="screening">
         <legend>Screening answers</legend>
         <p>Alfred fills employer questions with these answers. When it highlights a question it cannot answer, type your answer on the page and run Alfred again. It saves the answer here.</p>
@@ -29,6 +37,27 @@
       </fieldset>
       <div class="save"><button id="save" disabled>Save profile</button><p id="status" role="status" aria-live="polite"></p></div>
     </form>
+    <section id="applications" aria-labelledby="applications-title">
+      <h2 id="applications-title">Applications</h2>
+      <p>Alfred adds a job here when it fills the application. Changes here save right away.</p>
+      <p id="applications-empty">No applications yet.</p>
+      <div id="application-list"></div>
+      <div class="save">
+        <button id="export" type="button" class="secondary">Export job search</button>
+        <p id="export-status" role="status" aria-live="polite"></p>
+      </div>
+      <p class="note">The export holds your job search, preferences and applications. It leaves out your contact details and résumé.</p>
+    </section>
+    <section id="backup" aria-labelledby="backup-title">
+      <h2 id="backup-title">Backup</h2>
+      <p>Alfred keeps your data in this Chrome profile only. Removing Alfred deletes it. Back up everything to a file and restore it after reinstalling Alfred or on another computer.</p>
+      <div class="save">
+        <button id="backup-save" type="button" class="secondary">Back up everything</button>
+        <label class="file-button secondary">Restore from backup<input id="backup-restore" type="file" accept=".json,application/json"></label>
+      </div>
+      <p id="backup-status" role="status" aria-live="polite"></p>
+      <p class="note">The backup includes your contact details and résumé. Keep it private.</p>
+    </section>
   </main>
 </body>
 </html>

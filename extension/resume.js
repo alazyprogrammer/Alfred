@@ -157,6 +157,8 @@ function toMonth(value) {
   return fullYear + '-' + String(month).padStart(2, '0');
 }
 
+const jobTitle = /\b(engineer|developer|manager|analyst|designer|lead|intern|consultant|specialist|director|officer|scientist|associate|architect|coordinator|technician|assistant|recruiter|accountant|researcher|sde|swe|sdet|programmer)\b/i;
+
 export function suggestWorkHistory(rawLines) {
   const lines = rawLines.map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const heading = /^(?:(?:professional|work|employment|relevant) (?:experience|history)|experience|employment):?$/i;
@@ -168,21 +170,29 @@ export function suggestWorkHistory(rawLines) {
 
   const roles = [];
   const isHeaderLine = (line) => line && line.length <= 100 && !/^[•▪◦●*–-]|[.!?]$/.test(line);
+  const location = /^[\p{L}\p{M} .'-]+,\s*[\p{L}\p{M} .'-]+$/u;
   for (const [index, line] of work.entries()) {
     const dates = line.match(range);
     if (!dates) continue;
     let start = index;
     const inline = line.slice(0, dates.index).replace(/[\s|–—-]+$/, '');
-    const titleLine = inline || work[--start];
+    // "Bengaluru, India | Jan'26 – Present": the text before the dates is a place, not a title.
+    const titleLine = inline && !location.test(inline) ? inline : work[--start];
     if (!isHeaderLine(titleLine)) continue;
     const combined = titleLine.match(/^(.+?)\s+(?:at|@)\s+(.+)$/i);
     let title = combined?.[1] ?? titleLine;
     let employer = combined?.[2];
+    // "Walmart | Senior Software Engineer" or "Amazon | Team | SDE": the part that names a job is the title.
+    const parts = combined ? [] : titleLine.split(/\s+\|\s+/).map((part) => part.trim()).filter(Boolean);
+    const titleIndex = parts.length > 1 ? parts.findIndex((part) => jobTitle.test(part)) : -1;
+    if (titleIndex >= 0) {
+      title = parts[titleIndex];
+      employer = parts.find((_, partIndex) => partIndex !== titleIndex);
+    }
     if (!employer) {
-      const location = /^[\p{L}\p{M} .'-]+,\s*[\p{L}\p{M} .'-]+$/u;
       if (location.test(work[start - 1] ?? '')) start--;
       employer = work[--start];
-      if (!isHeaderLine(employer) || !/\b(engineer|developer|manager|analyst|designer|lead|intern|consultant|specialist|director|officer|scientist|associate|architect|coordinator|technician|assistant|recruiter|accountant|researcher)\b/i.test(title)) continue;
+      if (!isHeaderLine(employer) || !jobTitle.test(title)) continue;
     }
     if (start <= (roles.at(-1)?.dateIndex ?? -1)) continue;
     roles.push({ start, dateIndex: index, title, employer, startMonth: toMonth(dates[1]),
@@ -204,20 +214,26 @@ export function suggestEducation(rawLines) {
   const degreePattern = /^(?:doctor(?:ate)?|ph\.?\s?d\.?|master(?:['’]s)?|bachelor(?:['’]s)?|associate(?:['’]s)?|diploma|(?:b|m)\.?\s?(?:tech|sc|eng|com|ba|ca|s|a|e)\.?|mba)\b/i;
   const schoolPattern = /\b(?:university|college|institute|institution|school|academy|polytechnic)\b/i;
   const locationPattern = /^([\p{L}\p{M} .'-]+),\s*([\p{L}\p{M} .'-]+)$/u;
+  const pipeParts = (text) => text.split(/\s+\|\s+/).map((part) => part.trim()).filter(Boolean);
   for (const [index, line] of lines.entries()) {
-    if (!degreePattern.test(line)) continue;
-    const inlineDates = line.match(range);
+    // "The Oxford College of Engineering | B.E. in Computer Science" puts the degree after the school.
+    const parts = pipeParts(line);
+    const degreePart = parts.find((part) => degreePattern.test(part));
+    if (!degreePart) continue;
+    const inlineDates = degreePart.match(range);
     const nextLine = lines[index + 1] ?? '';
-    const dates = inlineDates ?? nextLine.match(range);
-    const degreeText = (inlineDates ? line.slice(0, inlineDates.index) : line)
+    const dates = line.match(range) ?? nextLine.match(range);
+    const degreeText = (inlineDates ? degreePart.slice(0, inlineDates.index) : degreePart)
       .replace(/\s*[|–—-]\s*(?:cgpa|gpa|grade|percentage)\b.*$/i, '').replace(/[\s|–—-]+$/, '');
     const [degree, area] = degreeText.split(/\s+(?:in|majoring in)\s+/i, 2);
     const before = lines[index - 1] ?? '';
     const after = lines[index + 2] ?? '';
-    const location = before.match(locationPattern) ?? (dates ? after.match(locationPattern) : null);
+    // "Bengaluru, India | Aug'14 – Jun'18" holds the place before the dates.
+    const nextPlace = !line.match(range) && nextLine.match(range) ? pipeParts(nextLine)[0].match(locationPattern) : null;
+    const location = nextPlace ?? before.match(locationPattern) ?? (dates ? after.match(locationPattern) : null);
     const precedingSchool = before.match(locationPattern) ? lines[index - 2] : before;
-    const school = [precedingSchool, dates ? after : nextLine].find((candidate) =>
-      candidate && schoolPattern.test(candidate) && !degreePattern.test(candidate));
+    const school = [parts.find((part) => part !== degreePart), precedingSchool, dates ? after : nextLine]
+      .find((candidate) => candidate && schoolPattern.test(candidate) && !degreePattern.test(candidate));
     const precision = (value) => value ? toMonth(value) || value.match(/^\d{4}$/)?.[0] || '' : '';
     entries.push({
       educationDegree: degree,

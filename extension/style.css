@@ -44,4 +44,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .popup header { margin-bottom: 16px; }
 .popup .actions { display: grid; gap: 8px; }
 .popup #status { min-height: 1.5em; }
-@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+.popup #job { color: #5b665f; }
+.popup #job.warning { color: #9a5a12; font-weight: 600; }
+h2 { font: bold 1.5rem/1.2 Georgia, serif; margin: 32px 0 8px; }
+.note { color: #5b665f; font-size: .9em; }
+.file-button { display: inline-block; border: 1px solid var(--accent); border-radius: 8px; padding: 9px 14px; font-weight: 700; cursor: pointer; color: var(--accent); background: #fff; }
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-button:focus-within { outline: 2px solid #158456; outline-offset: 3px; }
+.application-row { grid-template-columns: 1fr 1fr 150px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.application-row .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; color: #5b665f; }
+.application-row .link { padding: 0; }
+#application-list { margin-bottom: 16px; }
+@media (max-width: 520px) { .grid, .application-row { grid-template-columns: 1fr; } }

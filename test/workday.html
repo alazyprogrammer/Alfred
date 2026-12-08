@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · Workday-style application</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 760px; }
+    [data-automation-id^="formField"] { margin: 12px 0; }
+    label, legend { display: block; font-weight: 600; }
+    [role="listbox"], .prompt { border: 1px solid #999; background: #fff; padding: 4px; margin: 0; list-style: none; }
+    [role="option"], [data-automation-id="promptOption"] { padding: 4px; cursor: pointer; }
+    .panel { border: 1px solid #ccc; padding: 8px 12px; margin: 8px 0; }
+    [data-automation-id="errorMessage"] { color: #b00; }
+    #log { white-space: pre-wrap; background: #f4f4f4; padding: 8px; }
+  </style>
+</head>
+<body>
+  <p>Test page that copies the structure of a Workday application (automation ids, dropdowns, search prompts,
+    dates, repeating sections). Nothing is sent anywhere.</p>
+  <div data-automation-id="progressBar"></div>
+  <main data-automation-id="applyFlowPage"><div id="page"></div></main>
+  <pre id="log"></pre>
+  <script type="module">
+    import { runApplication } from '../extension/application.js';
+    const steps = ['Create Account/Sign In', 'My Information', 'My Experience', 'Application Questions', 'Voluntary Disclosures', 'Self Identify', 'Review'];
+    let step = 0;
+    let signInMode = 'choose';
+    const page = document.querySelector('#page');
+    const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+    let uid = 0;
+
+    function progress() {
+      document.querySelector('[data-automation-id="progressBar"]').innerHTML = steps.map((name, index) => index === step
+        ? `<div data-automation-id="progressBarActiveStep">current step ${index + 1} of ${steps.length} ${name}</div>`
+        : `<div data-automation-id="progressBarInactiveStep">step ${index + 1} of ${steps.length} ${name}</div>`).join('');
+    }
+    const req = (required) => required ? '*' : '';
+    function text(label, required = false, area = false) {
+      const id = 'f' + uid++;
+      return el(`<div data-automation-id="formField-${id}"><label for="${id}">${label}${req(required)}</label>
+        ${area ? `<textarea id="${id}"></textarea>` : `<input id="${id}" type="text">`}</div>`);
+    }
+    function list(label, options, required = false) {
+      const id = 'f' + uid++;
+      const box = el(`<div data-automation-id="formField-${id}"><label id="${id}-l">${label}${req(required)}</label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="${id}-l">Select One</button></div>`);
+      const button = box.querySelector('button');
+      button.addEventListener('click', () => {
+        document.querySelectorAll('[role="listbox"]').forEach((open) => open.remove());
+        const menu = el(`<ul role="listbox">${['Select One', ...options].map((option) => `<li role="option">${option}</li>`).join('')}</ul>`);
+        menu.addEventListener('click', (event) => {
+          const option = event.target.closest('[role="option"]');
+          if (!option) return;
+          button.textContent = option.textContent;
+          menu.remove();
+          box.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        document.body.append(menu);
+      });
+      return box;
+    }
+    // A search prompt: type, press Enter, pick a result. Categories open their own list.
+    function search(label, tree, required = false) {
+      const id = 'f' + uid++;
+      const box = el(`<div data-automation-id="formField-${id}"><label for="${id}">${label}${req(required)}</label>
+        <div data-automation-id="selectedItemList"></div>
+        <div data-automation-id="multiselectInputContainer"><input id="${id}" data-automation-id="searchBox" placeholder="Search"></div></div>`);
+      const input = box.querySelector('input');
+      const leaves = Object.entries(tree).flatMap(([name, children]) => children ? children : [name]);
+      const show = (items) => {
+        document.querySelectorAll('.prompt').forEach((open) => open.remove());
+        const menu = el(`<div class="prompt">${items.map((item) => `<div data-automation-id="promptOption">${item}</div>`).join('') || '<div>No Items.</div>'}</div>`);
+        menu.addEventListener('click', (event) => {
+          const option = event.target.closest('[data-automation-id="promptOption"]');
+          if (!option) return;
+          const name = option.textContent;
+          if (tree[name]) return show(tree[name]);
+          box.querySelector('[data-automation-id="selectedItemList"]').append(el(`<div data-automation-id="selectedItem">${name}</div>`));
+          input.value = '';
+          menu.remove();
+        });
+        document.body.append(menu);
+      };
+      input.addEventListener('click', () => show(Object.keys(tree)));
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        const wanted = input.value.toLowerCase();
+        show(leaves.filter((item) => item.toLowerCase().includes(wanted)));
+      });
+      return box;
+    }
+    function radios(label, options, required = false) {
+      const id = 'f' + uid++;
+      return el(`<fieldset data-automation-id="formField-${id}"><legend>${label}${req(required)}</legend>
+        ${options.map((option, index) => `<label><input type="radio" name="${id}" value="${index}"> ${option}</label>`).join('')}</fieldset>`);
+    }
+    function date(label, parts = ['Month', 'Year'], required = false) {
+      const id = 'f' + uid++;
+      return el(`<div data-automation-id="formField-${id}"><label>${label}${req(required)}</label>
+        ${parts.map((part) => `<input data-automation-id="dateSection${part}-input" role="spinbutton" aria-label="${part}" size="4">`).join(' ')}</div>`);
+    }
+    function checkbox(label) {
+      const id = 'f' + uid++;
+      return el(`<div data-automation-id="formField-${id}"><label><input type="checkbox" id="${id}"> ${label}</label></div>`);
+    }
+    function checkboxes(label, options, required = false) {
+      const id = 'f' + uid++;
+      return el(`<div data-automation-id="formField-${id}"><label>${label}${req(required)}</label>
+        ${options.map((option) => `<div><input type="checkbox" id="${id}-${option.length}"><label for="${id}-${option.length}">${option}</label></div>`).join('')}</div>`);
+    }
+    function repeating(title, fields) {
+      const section = el(`<section><h3>${title}</h3><div class="panels"></div><button type="button" aria-label="Add ${title}">Add</button></section>`);
+      const add = section.querySelector(':scope > button');
+      add.addEventListener('click', () => {
+        const panels = section.querySelector('.panels');
+        const panel = el(`<div class="panel"><h4>${title} ${panels.children.length + 1}</h4></div>`);
+        panel.append(...fields());
+        panels.append(panel);
+        add.textContent = 'Add Another';
+      });
+      return section;
+    }
+    const next = () => el(`<div><button type="button" data-automation-id="pageFooterNextButton">Save and Continue</button></div>`);
+
+    function render() {
+      progress();
+      page.replaceChildren();
+      const name = steps[step];
+      page.append(el(`<h2>${name}</h2>`));
+      if (name === 'Create Account/Sign In') {
+        if (signInMode === 'choose') {
+          const content = el(`<div data-automation-id="signInContent"><button type="button" data-automation-id="SignInWithEmailButton">Sign in with email</button></div>`);
+          content.querySelector('button').onclick = () => { signInMode = 'signin'; render(); };
+          page.append(content);
+        } else if (signInMode === 'signin') {
+          const content = el(`<div data-automation-id="signInContent">
+            <label>Email Address<input data-automation-id="email" type="email"></label>
+            <label>Password<input data-automation-id="password" type="password"></label>
+            <div><button type="button" data-automation-id="signInSubmitButton">Sign In</button></div>
+            <button type="button" data-automation-id="createAccountLink">Create Account</button></div>`);
+          content.querySelector('[data-automation-id="signInSubmitButton"]').onclick = () => {
+            const ok = content.querySelector('[type="email"]').value === window.account?.email
+              && content.querySelector('[type="password"]').value === window.account?.password;
+            if (ok) { step = 1; render(); } else if (!content.querySelector('[data-automation-id="errorMessage"]')) {
+              content.append(el(`<div data-automation-id="errorMessage">Wrong email address or password.</div>`));
+            }
+          };
+          content.querySelector('[data-automation-id="createAccountLink"]').onclick = () => { signInMode = 'create'; render(); };
+          page.append(content);
+        } else {
+          page.append(el(`<div data-automation-id="signInContent">
+            <label>Email Address<input data-automation-id="email" type="email"></label>
+            <label>Password<input data-automation-id="password" type="password"></label>
+            <label>Verify New Password<input data-automation-id="verifyPassword" type="password"></label>
+            <label><input type="checkbox" data-automation-id="createAccountCheckbox"> I agree to the terms</label>
+            <button type="button" data-automation-id="createAccountSubmitButton">Create Account</button></div>`));
+        }
+        return;
+      }
+      if (name === 'My Information') {
+        page.append(search('How Did You Hear About Us?', { 'Job Board': ['LinkedIn Jobs', 'Indeed', 'Naukri'], 'Company Website': null, 'Referral': null }, true),
+          radios('Have you previously worked for NVIDIA as an employee or contractor?', ['Yes', 'No'], true),
+          list('Country', ['India', 'United States of America', 'Canada'], true),
+          text('Given Name(s)', true), text('Family Name', true),
+          text('Address Line 1', true), text('City', true),
+          list('State', ['Karnataka', 'Maharashtra', 'Tamil Nadu'], true), text('Postal Code', true),
+          text('Email Address'), list('Phone Device Type', ['Home', 'Mobile', 'Work'], true),
+          search('Country Phone Code', { 'India (+91)': null, 'United States of America (+1)': null, 'Indonesia (+62)': null }, true),
+          text('Phone Number', true), next());
+      }
+      if (name === 'My Experience') {
+        page.append(
+          repeating('Work Experience', () => [text('Job Title', true), text('Company', true), text('Location'),
+            checkbox('I currently work here'), date('From', ['Month', 'Year'], true), date('To', ['Month', 'Year']), text('Role Description', false, true)]),
+          repeating('Education', () => [text('School or University', true), list('Degree', ["Bachelor's Degree", "Master's Degree", 'Doctorate'], true),
+            search('Field of Study', { 'Computer Science': null, 'Computer Engineering': null, 'Electrical Engineering': null }), date('From', ['Year']), date('To (Actual or Expected)', ['Year'])]),
+          repeating('Websites', () => [text('URL', true)]),
+          el(`<div data-automation-id="formField-resume"><label>Resume/CV</label><input type="file" data-automation-id="file-upload-input-ref"></div>`),
+          text('LinkedIn Profile'), next());
+      }
+      if (name === 'Application Questions') {
+        page.append(list('Are you legally authorized to work in the country in which this job is located?', ['Yes', 'No'], true),
+          list('Will you now or in the future require sponsorship for employment visa status?', ['Yes', 'No'], true),
+          list('Are you willing to relocate?', ['Yes', 'No'], true),
+          text('Describe a project you are proud of.', true, true), next());
+      }
+      if (name === 'Voluntary Disclosures') {
+        page.append(list('Please select your gender.', ['Male', 'Female', 'I do not wish to self-identify'], true),
+          list('Please select the ethnicity which most accurately describes how you identify yourself.', ['Asian (Not Hispanic or Latino)', 'White (Not Hispanic or Latino)', 'I do not wish to self-identify'], true),
+          list('Please select the veteran status which most accurately describes your status.', ['I am not a veteran', 'I identify as one or more of the classifications of protected veteran', 'I do not wish to self-identify'], true),
+          checkboxes('Terms and Conditions', ['I have read and consent to the terms and conditions'], true), next());
+      }
+      if (name === 'Self Identify') {
+        page.append(text('Name', true), date('Date', ['Month', 'Day', 'Year'], true),
+          checkboxes('Please check one of the boxes below:', ['Yes, I have a disability, or have had one in the past', 'No, I do not have a disability and have not had one in the past', 'I do not want to answer'], true), next());
+      }
+      if (name === 'Review') page.append(el(`<button type="button">Submit</button>`));
+      page.querySelector('[data-automation-id="pageFooterNextButton"]')?.addEventListener('click', () => {
+        page.querySelectorAll('[data-automation-id="errorMessage"]').forEach((error) => error.remove());
+        const empty = [...page.querySelectorAll('[data-automation-id^="formField"]')].filter((box) => {
+          if (!/\*/.test(box.querySelector('label, legend')?.textContent ?? '')) return false;
+          const button = box.querySelector('button[aria-haspopup]');
+          if (button) return button.textContent === 'Select One';
+          if (box.querySelector('[data-automation-id="selectedItemList"]')) return !box.querySelector('[data-automation-id="selectedItem"]');
+          if (box.querySelector('input[type="radio"], input[type="checkbox"]')) return !box.querySelector('input:checked');
+          return [...box.querySelectorAll('input, textarea')].some((input) => !input.value);
+        });
+        if (empty.length) {
+          page.prepend(el(`<div data-automation-id="errorMessage">${empty.length} required field(s) are missing.</div>`));
+          return;
+        }
+        step++;
+        render();
+      });
+    }
+    render();
+
+    // Imitates the popup: run Alfred step by step and keep learned answers.
+    window.runWorkdayTest = async (applicant, options = {}) => {
+      const log = [];
+      let answers = options.answers ?? [];
+      for (let run = 1; run <= 12; run++) {
+        const result = await runApplication(applicant, false, location.href, { ...options, answers, continuing: run > 1 });
+        answers = answers.filter(({ question }) => !result.learned.some((entry) => entry.question === question)).concat(result.learned);
+        log.push(run + ': [' + result.state + '] ' + result.message);
+        if (result.state !== 'advanced') break;
+      }
+      document.querySelector('#log').textContent = log.join('\n');
+      return { log, answers, step: steps[step] };
+    };
+    window.wd = { get step() { return steps[step]; }, set step(value) { step = steps.indexOf(value); render(); }, render };
+  </script>
+</body>
+</html>

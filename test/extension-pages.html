@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Senior Backend Engineer at Acme Test</title>
+  <link rel="stylesheet" href="../extension/style.css">
+</head>
+<body>
+  <script type="module">
+    // Opens the extension's profile page (?page=profile) or popup (?page=popup) with a stand-in for the
+    // Chrome extension APIs. Storage is kept in this page's localStorage under "alfredTestStorage".
+    const read = () => JSON.parse(localStorage.alfredTestStorage ?? '{}');
+    const listeners = [];
+    window.chrome = {
+      storage: {
+        local: {
+          async get(keys) {
+            const data = read();
+            return Object.fromEntries([keys].flat().filter((key) => key in data).map((key) => [key, data[key]]));
+          },
+          async remove(keys) {
+            const data = read();
+            for (const key of [keys].flat()) delete data[key];
+            localStorage.alfredTestStorage = JSON.stringify(data);
+          },
+          async set(values) {
+            const data = read();
+            const changes = Object.fromEntries(Object.entries(values)
+              .map(([key, value]) => [key, { oldValue: data[key], newValue: value }]));
+            localStorage.alfredTestStorage = JSON.stringify({ ...data, ...values });
+            for (const listener of listeners) listener(changes, 'local');
+          },
+        },
+        onChanged: { addListener: (listener) => listeners.push(listener) },
+      },
+      runtime: { openOptionsPage() {}, getURL: (path) => '../extension/' + path },
+      permissions: { contains: async () => true, request: async () => true },
+      tabs: {
+        query: async () => [{ id: 1, url: window.testTabUrl ?? 'https://job-boards.greenhouse.io/acme/jobs/123' }],
+        get: async () => ({ id: 1, url: window.testTabUrl ?? 'https://job-boards.greenhouse.io/acme/jobs/123' }),
+        create: async ({ url }) => { window.openedTab = url; },
+      },
+      scripting: {
+        // Runs the injected function against this page instead of a real tab.
+        executeScript: async ({ func, args = [] }) => [{ result: await (window.testScriptResult?.(func, args) ?? func(...args)) }],
+      },
+    };
+    const page = new URLSearchParams(location.search).get('page') ?? 'profile';
+    const html = await fetch(`../extension/${page}.html`).then((response) => response.text());
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    document.body.className = parsed.body.className;
+    document.body.innerHTML = parsed.body.innerHTML;
+    await import(`../extension/${page}.js?v=${Date.now()}`);
+    // Other scripts the page loads, such as the Workday sign-in on the profile page.
+    for (const script of parsed.querySelectorAll('script[type="module"][src]')) {
+      const src = script.getAttribute('src');
+      if (src !== `${page}.js`) await import(`../extension/${src}?v=${Date.now()}`);
+    }
+    window.pageReady = true;
+  </script>
+</body>
+</html>

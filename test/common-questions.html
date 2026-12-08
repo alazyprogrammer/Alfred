@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Alfred test · Senior Software Engineer at Walmart</title>
+  <style>body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; } label, fieldset { display: block; margin: 10px 0; }</style>
+</head>
+<body>
+  <h1>Common screening questions</h1>
+  <p>Questions phrased the way job boards usually word them. Nothing is sent anywhere.</p>
+  <form id="application" onsubmit="event.preventDefault()">
+    <label>First name <input name="first_name" required></label>
+    <label>Last name <input name="last_name" required></label>
+    <label>Email <input name="email" type="email" required></label>
+    <label>Please share your LinkedIn profile URL <input name="q1"></label>
+    <label>What is your current CTC? <input name="q2"></label>
+    <label>What are your salary expectations for this role? <input name="q3"></label>
+    <label>How many years of professional experience do you have? <input name="q4"></label>
+    <label>How many years of experience do you have with Java? <input name="q5"></label>
+    <label>What is your notice period? <select name="q6"><option value="">Select</option><option>Immediate</option><option>30 days</option><option>60 days</option></select></label>
+    <label>Are you legally authorized to work in India without requiring sponsorship? <select name="q7" required><option value="">Select</option><option>Yes, I am authorized</option><option>No, I am not authorized</option></select></label>
+    <fieldset><legend>Will you now or in the future require visa sponsorship?</legend>
+      <label><input type="radio" name="q8" value="y" required> Yes</label>
+      <label><input type="radio" name="q8" value="n"> No</label></fieldset>
+    <fieldset><legend>Are you willing to relocate to Bengaluru?</legend>
+      <label><input type="radio" name="q9" value="y"> Yes</label>
+      <label><input type="radio" name="q9" value="n"> No</label></fieldset>
+    <fieldset><legend>Are you comfortable working from office 3 days a week?</legend>
+      <label><input type="radio" name="q10" value="y"> Yes, that works</label>
+      <label><input type="radio" name="q10" value="n"> No</label></fieldset>
+    <fieldset><legend>Have you previously worked for Walmart or its subsidiaries?</legend>
+      <label><input type="radio" name="q11" value="y"> Yes</label>
+      <label><input type="radio" name="q11" value="n"> No</label></fieldset>
+    <label>How did you hear about this position? <input name="q12"></label>
+    <label>How did you hear about this opportunity? <select name="q18"><option value="">Select...</option><option>Samsara Careers Site</option><option>LinkedIn Jobs</option><option>LinkedIn Post</option><option>LinkedIn InMail / Message from a Recruiter or Hiring Manager</option><option>Indeed / Glassdoor</option></select></label>
+    <label>[Relocation] We will not provide relocation assistance for this role. Do you require relocation assistance? <select name="q19"><option value="">Select...</option><option>Yes</option><option>No</option></select></label>
+    <label>Preferred First Name* <input name="q15" required></label>
+    <label>What is the zip code of your primary residence?* <input name="q16" required></label>
+    <label>Where have you learned about Walmart? Select all that apply. <input name="q17"></label>
+    <label>Do you consent to a background check? <select name="q13"><option value="">Select</option><option>Yes</option><option>No</option></select></label>
+    <fieldset><legend>Have you worked with React before?</legend>
+      <label><input type="radio" name="q14" value="y"> Yes</label>
+      <label><input type="radio" name="q14" value="n"> No</label></fieldset>
+    <button type="submit">Submit application</button>
+  </form>
+  <script type="module">
+    import { runApplication } from '../extension/application.js';
+    window.runTest = (answers = []) => runApplication({ details: {
+      firstName: 'Test', lastName: 'User', email: 'test@example.com', linkedin: 'https://linkedin.com/in/test',
+      currentCtc: '40 LPA', salary: 'Negotiable', experience: '7', noticePeriod: '60 days',
+      workAuthorization: 'Yes', sponsorship: 'No', relocate: 'Yes', backgroundCheck: 'Yes',
+      referralSource: 'LinkedIn', postalCode: '560001', workMode: ['Hybrid', 'On-site'],
+    } }, false, location.href, { answers, employers: ['Walmart', 'Amazon'] });
+  </script>
+</body>
+</html>
